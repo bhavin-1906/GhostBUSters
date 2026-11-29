@@ -61,6 +61,8 @@ td.l, th.l { text-align: left; } td.name { white-space: normal; min-width: 12rem
 td.line { font: 700 1rem var(--display); }
 td.rate { width: 24%; min-width: 9rem; }
 td.day { font-weight: 600; }
+td.tid { font: .8rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); }
+a { color: var(--ghost); }
 .grade { display: inline-block; min-width: 1.7em; padding: .05em .3em; border-radius: 4px; text-align: center;
   font: 700 .95rem var(--display); color: var(--grade-ink); background: var(--g); }
 .g4 { --g: var(--gA); } .g3 { --g: var(--gB); } .g2 { --g: var(--gC); } .g1 { --g: var(--gE); }
@@ -110,6 +112,18 @@ footer code { font-size: .85em; }
       <tbody id="rows"></tbody>
     </table></div>
     <p class="lede" id="untracked" hidden></p>
+  </section>
+  <section>
+    <div class="bar-row">
+      <h2>Ghost trips</h2>
+      <div class="controls"><label for="day">Day <select id="day"></select></label></div>
+    </div>
+    <p class="lede" id="ghost-count"></p>
+    <div class="scroll"><table>
+      <thead><tr><th class="l">Scheduled</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Trip ID</th></tr></thead>
+      <tbody id="ghosts"></tbody>
+    </table></div>
+    <p class="lede">The page lists the latest 7 days. Every ghost trip in the report period is in <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
   </section>
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
@@ -191,6 +205,27 @@ document.querySelectorAll("th button").forEach(b => b.addEventListener("click", 
   sort = {k: b.dataset.k, dir: sort.k === b.dataset.k ? -sort.dir : (b.dataset.k === "line" ? 1 : -1)};
   draw();
 }));
+const hm = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit"});
+const dayFmt = new Intl.DateTimeFormat("en-GB", {weekday: "short", day: "numeric", month: "short"});
+const dayLabel = d => dayFmt.format(new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)));
+function drawDays() {
+  const days = [...new Set(DATA.feeds[$("#op").value].ghost_trips.map(g => g[0]))].sort().reverse();
+  $("#day").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join("") || `<option value="">–</option>`;
+  drawGhosts();
+}
+function drawGhosts() {
+  const feed = DATA.feeds[$("#op").value], names = Object.fromEntries(feed.lines.map(l => [l.line, l.name]));
+  const rows = feed.ghost_trips.filter(g => g[0] === $("#day").value);
+  $("#ghost-count").textContent = rows.length
+    ? `${rows.length} scheduled ${rows.length === 1 ? "trip" : "trips"} on ${feed.name} never appeared in the live feed on this day.`
+    : `No ghost trips recorded for ${feed.name} yet.`;
+  $("#ghosts").innerHTML = rows.map(g => `<tr><td class="l">${hm.format(g[1] * 1000)}–${hm.format(g[2] * 1000)}</td>
+    <td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td>
+    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="5" class="l empty">Nothing to list.</td></tr>`;
+}
+$("#day").addEventListener("change", drawGhosts);
+$("#op").addEventListener("change", drawDays);
+drawDays();
 $("#op").addEventListener("change", draw); $("#min").addEventListener("input", draw);
 draw();
 </script>

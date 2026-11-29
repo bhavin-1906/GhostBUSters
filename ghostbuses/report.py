@@ -10,6 +10,7 @@ Lines where no trip was ever seen moving are reported as untracked instead.
 from __future__ import annotations
 
 import bisect
+import csv
 import json
 import sqlite3
 import time
@@ -21,6 +22,7 @@ from . import punctuality
 from .feeds import FEEDS
 from .schedule import TZ
 
+GHOST_LIST_DAYS, GHOST_LIST_MAX = 7, 3000  # what the page embeds; the CSV has everything
 EARLY_S, LATE_S = 30 * 60, 60 * 60  # how far outside its scheduled span a trip may be seen
 MOVED_M = 200
 
@@ -62,13 +64,14 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     trips: list[tuple[str, int, str, str, list[int]]] = []
     line_delays: dict[str, list[int]] = defaultdict(list)
     not_evaluable = 0
-    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts FROM scheduled WHERE feed=?"
+    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts, direction FROM scheduled WHERE feed=?"
     args: list = [feed]
     if start:
         q, args = q + " AND service_date>=?", args + [start]
     if end:
         q, args = q + " AND service_date<=?", args + [end]
-    for date, tid, line, name, s, e, mid in con.execute(q, args):
+    ghosts: list[dict] = []
+    for date, tid, line, name, s, e, mid, direction in con.execute(q, args):
         i = bisect.bisect_right(seg_starts, s) - 1
         if i < 0 or e > segs[i][1]:
             not_evaluable += 1
@@ -78,6 +81,9 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         ln = lines.setdefault(line, {"line": line, "name": name, **_blank()})
         ln["scheduled"] += 1
         ln[status] += 1
+        if status == "ghost":
+            ghosts.append({"date": date, "start": s, "end": e, "line": line, "name": name,
+                           "direction": direction, "trip_id": tid})
         # Punctuality: observed minus scheduled time at each checkpoint we caught.
         delays = []
         if status == "ran":
@@ -100,6 +106,10 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     for ln in lines.values():
         ln["untracked"] = ln["line"] not in moving
     totals, hours, days = _blank(), defaultdict(_blank), defaultdict(_blank)
+    ghosts = sorted((g for g in ghosts if not lines[g["line"]]["untracked"]),
+                    key=lambda g: (g["start"], g["line"]))
+    recent_days = sorted({g["date"] for g in ghosts})[-GHOST_LIST_DAYS:]
+    recent = [g for g in ghosts if g["date"] in recent_days][-GHOST_LIST_MAX:]
     all_delays: list[int] = []
     weekdays = [_blank() for _ in range(7)]  # Monday first, by service date
     weekday_delays: list[list[int]] = [[] for _ in range(7)]
@@ -132,6 +142,9 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         "totals": totals,
         "lines": sorted(lines.values(), key=lambda l: l["line"]),
         "hours": [{"hour": h, **v} for h, v in sorted(hours.items())],
+        "ghost_trips": [[g["date"], g["start"], g["end"], g["line"], g["direction"], g["trip_id"]]
+                        for g in recent],
+        "_all_ghosts": ghosts,
         "weekdays": [{"weekday": i, **v} for i, v in enumerate(weekdays)],
         "days": [{"date": d, **v} for d, v in sorted(days.items())],
     }
@@ -148,6 +161,15 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
     }
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    with open(out / "ghost_trips.csv", "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["operator", "service_date", "line", "route", "direction",
+                    "scheduled_departure", "scheduled_arrival", "trip_id"])
+        for feed in data["feeds"].values():
+            for g in feed.pop("_all_ghosts"):
+                hm = lambda t: datetime.fromtimestamp(t, TZ).strftime("%Y-%m-%d %H:%M")
+                w.writerow([feed["name"], g["date"], g["line"], g["name"], g["direction"],
+                            hm(g["start"]), hm(g["end"]), g["trip_id"]])
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     (out / "report.json").write_text(payload, encoding="utf-8")
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")
@@ -162,4 +184,4 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
               f"{t['stationary']} stationary, {t['ghost']} ghost ({pct:.1f}%); "
               f"{d['not_evaluable']} not evaluable; on time at {t['ontime']}/{t['checkpoints']} "
               f"checkpoints ({ot:.1f}%)")
-    print(f"wrote {out/'report.json'} and {out/'index.html'}")
+    print(f"wrote {out/'report.json'}, {out/'ghost_trips.csv'} and {out/'index.html'}")

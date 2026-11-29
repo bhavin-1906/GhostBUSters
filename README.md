@@ -46,7 +46,7 @@ Needs Python 3.10+ and `pip install -r requirements.txt`.
 ```sh
 python -m ghostbuses collect --loop 60   # polls both feeds every minute into data/ghostbuses.sqlite
 python -m ghostbuses schedule            # snapshot today's + tomorrow's timetable
-python -m ghostbuses report              # writes out/report.json and out/index.html
+python -m ghostbuses report              # writes out/index.html, report.json and ghost_trips.csv
 ```
 
 To analyse what Actions has collected: check out the `data` branch somewhere,
