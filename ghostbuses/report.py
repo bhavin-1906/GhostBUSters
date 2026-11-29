@@ -197,6 +197,15 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         if row:
             official = {"total": row[1], "passed": row[2], "from": row[0], "to": row[0], "other_days": True}
 
+    # Length of one trip on each line. Lines have variants and two directions, so
+    # give the average over every scheduled trip plus the shortest and longest.
+    for line, avg, lo_km, hi_km in con.execute(
+        "SELECT line, avg(km), min(km), max(km) FROM scheduled "
+        "WHERE feed=? AND km > 0 GROUP BY line", (feed,)):
+        if line in lines:
+            lines[line]["route_km"] = round(avg, 1)
+            lines[line]["route_km_range"] = [round(lo_km, 1), round(hi_km, 1)]
+
     # Passenger weighting: typical riders per trip on each line, from the operator's
     # passenger counts and its own trip counts on the same days. A failed trip then
     # counts for as many riders as that line usually carries per trip.
