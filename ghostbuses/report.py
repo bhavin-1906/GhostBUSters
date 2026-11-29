@@ -44,10 +44,12 @@ def covered_segments(polls: list[int], max_gap: int) -> list[tuple[int, int]]:
 
 def _blank() -> dict:
     return {"scheduled": 0, "ran": 0, "unfinished": 0, "stationary": 0, "ghost": 0,
+            "km": 0.0, "km_lost": 0.0,  # route km of checked trips, and of those that failed
             "checkpoints": 0, "early": 0, "ontime": 0, "late": 0}
 
 
 def _finish(bucket: dict, delays: list[int] | None = None) -> None:
+    bucket["km"], bucket["km_lost"] = round(bucket["km"], 1), round(bucket["km_lost"], 1)
     bucket["grade"] = punctuality.grade(bucket["ontime"], bucket["checkpoints"])
     if delays:
         bucket["median_delay_s"] = sorted(delays)[len(delays) // 2]
@@ -66,17 +68,17 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         seen[tid].append((a, b, disp, o1, o2, o3, fin))
 
     lines: dict[str, dict] = {}
-    trips: list[tuple[str, int, str, str, list[int]]] = []
+    trips: list[tuple] = []
     line_delays: dict[str, list[int]] = defaultdict(list)
     not_evaluable = 0
-    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts, direction FROM scheduled WHERE feed=?"
+    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts, direction, km FROM scheduled WHERE feed=?"
     args: list = [feed]
     if start:
         q, args = q + " AND service_date>=?", args + [start]
     if end:
         q, args = q + " AND service_date<=?", args + [end]
     ghosts: list[dict] = []
-    for date, tid, line, name, s, e, mid, direction in con.execute(q, args):
+    for date, tid, line, name, s, e, mid, direction, km in con.execute(q, args):
         i = bisect.bisect_right(seg_starts, s) - 1
         if i < 0 or e > segs[i][1]:
             not_evaluable += 1
@@ -93,6 +95,10 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         ln = lines.setdefault(line, {"line": line, "name": name, **_blank()})
         ln["scheduled"] += 1
         ln[status] += 1
+        km = float(km or 0.0)
+        lost = km if status != "ran" else 0.0
+        ln["km"] += km
+        ln["km_lost"] += lost
         if status in ("ghost", "unfinished"):
             ghosts.append({"outcome": status, "date": date, "start": s, "end": e, "line": line, "name": name,
                            "direction": direction, "trip_id": tid})
@@ -104,7 +110,7 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
                 if obs and due and punctuality.classify(obs - due):
                     delays.append(obs - due)
         line_delays[line] += delays
-        trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status, delays))
+        trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status, delays, km, lost))
 
     # A line on which no vehicle was ever seen moving (on any trip, checked or
     # not) is not being tracked at all
@@ -136,13 +142,15 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     all_delays: list[int] = []
     weekdays = [_blank() for _ in range(7)]  # Monday first, by service date
     weekday_delays: list[list[int]] = [[] for _ in range(7)]
-    for line, hour, date, status, delays in trips:
+    for line, hour, date, status, delays, km, lost in trips:
         tracked = not lines[line]["untracked"]
         dow = datetime.strptime(date, "%Y%m%d").weekday()
         for bucket in (lines[line], *((totals, hours[hour], days[date], weekdays[dow]) if tracked else ())):
             if bucket is not lines[line]:
                 bucket["scheduled"] += 1
                 bucket[status] += 1
+                bucket["km"] += km
+                bucket["km_lost"] += lost
             for d in delays:
                 bucket["checkpoints"] += 1
                 bucket[punctuality.classify(d)] += 1

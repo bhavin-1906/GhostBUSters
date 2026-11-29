@@ -74,6 +74,9 @@ then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
   live feed without ever being seen at a stop in the final third of the trip
   (turned back, diverted, taken out of service).
 - **Ghost**: the ID never appeared.
+- **Kilometres**: each trip's route length is measured along its shape in the
+  timetable. The report totals scheduled km and km not run (ghost, never
+  moved, didn't finish) per line and per operator.
 - **Untracked line**: no trip on the line was ever seen moving. The line is
   listed separately and excluded from totals.
 

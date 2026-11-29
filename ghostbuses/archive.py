@@ -26,11 +26,11 @@ POLL_COLS = "feed, ts, n_vehicles"
 SIGHT_COLS = ("feed, trip_id, first_seen, last_seen, n, route_id, vehicle_id, lat0, lon0, max_disp_m, "
               "obs_first, obs_mid, obs_last, finished")
 SCHED_COLS = ("feed, service_date, trip_id, route_id, line, line_name, direction, "
-              "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last, stops_end")
+              "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last, stops_end, km")
 OFFICIAL_COLS = "feed, service_date, line, total, passed"
 DEMAND_COLS = "feed, service_date, line, qty"
 ALERT_COLS = "feed, id, first_seen, last_seen, start_ts, end_ts, cause, effect, header, lines"
-N_SIGHT, N_SCHED = 14, 15
+N_SIGHT, N_SCHED = 14, 16
 
 
 def _write(path: Path, header: str, rows) -> int:
@@ -148,7 +148,7 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
         for d in days("schedule"):
             for f in sorted(d.glob("*.csv.gz")):
                 con.executemany(
-                    "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
+                    "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
     with con:
         for sub, sql in (("official", "INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)"),
                          ("demand", "INSERT OR REPLACE INTO demand VALUES (?,?,?,?)")):

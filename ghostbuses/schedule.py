@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import sqlite3
 import tempfile
 import urllib.request
@@ -84,6 +85,24 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
         for seq in stops.values():
             seq.sort()
 
+        # Route length per shape, measured point to point (the feeds disagree on
+        # the unit of their own distance column, so it is not used).
+        wanted_shapes = {t.get("shape_id") for t in trips.values()} - {None, ""}
+        points: dict[str, list[tuple[int, float, float]]] = {}
+        for r in _rows(z, "shapes.txt"):
+            if r["shape_id"] in wanted_shapes:
+                points.setdefault(r["shape_id"], []).append(
+                    (int(r["shape_pt_sequence"]), float(r["shape_pt_lat"]), float(r["shape_pt_lon"])))
+        shape_km = {}
+        for sid, pts in points.items():
+            pts.sort()
+            total = 0.0
+            for (_, a, b), (_, c, d) in zip(pts, pts[1:]):
+                x = math.radians(d - b) * math.cos(math.radians((a + c) / 2))
+                total += 6371.0 * math.hypot(x, math.radians(c - a))
+            shape_km[sid] = round(total, 2)
+        del points
+
     counts = {}
     with con:
         for date in dates:
@@ -110,10 +129,10 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
                     route.get("route_short_name") or t["route_id"], route.get("route_long_name", ""),
                     t.get("direction_id", ""), day0 + first[3], day0 + last[2], version,
                     aka(first[1]), aka(mid[1]), day0 + mid[2], aka(last[1]),
-                    " ".join(dict.fromkeys(aka(s) for s in tail)),
+                    " ".join(dict.fromkeys(aka(s) for s in tail)), shape_km.get(t.get("shape_id")),
                 ))
             con.execute("DELETE FROM scheduled WHERE feed=? AND service_date=?", (feed.key, date))
-            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             counts[date] = len(rows)
     return counts
 

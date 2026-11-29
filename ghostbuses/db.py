@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS scheduled (
     stop_first TEXT, stop_mid TEXT, mid_ts INTEGER, stop_last TEXT,
     -- space-separated ids of the stops in the final third of the trip
     stops_end TEXT,
+    km REAL,  -- length of the trip's route, measured along its shape
     PRIMARY KEY (feed, service_date, trip_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS scheduled_start ON scheduled (feed, start_ts);
@@ -72,7 +73,7 @@ CREATE TABLE IF NOT EXISTS visits (
 MIGRATIONS = {
     "sightings": ["obs_first INTEGER", "obs_mid INTEGER", "obs_last INTEGER", "finished INTEGER"],
     "scheduled": ["stop_first TEXT", "stop_mid TEXT", "mid_ts INTEGER", "stop_last TEXT",
-                  "stops_end TEXT"],
+                  "stops_end TEXT", "km REAL"],
 }
 
 
