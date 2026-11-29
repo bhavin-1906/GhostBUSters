@@ -7,7 +7,7 @@
 /* Layout: one reading column; operator summaries side by side, then one sortable line table per operator. */
 :root {
   --bg: #f4f6f8; --surface: #ffffff; --ink: #141a22; --muted: #5a6573; --rule: #dde2e8;
-  --ghost: #3d4fc4; --ghost-soft: #d9ddf5; --track: #e9edf1;
+  --ghost: #3d4fc4; --ghost-mid: #8f9ae0; --ghost-soft: #d9ddf5; --track: #e9edf1;
   --carris: #f6c800; --note-bg: #fff6cf; --note-ink: #4d3f00;
   --gA: #bfe3d0; --gB: #d9ecc2; --gC: #f7e6a6; --gE: #efaaa0; --grade-ink: #1b1f24;
   --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
@@ -41,7 +41,7 @@ header { display: flex; flex-direction: column; gap: .75rem; }
 .op .big small { font: 400 .95rem var(--body); color: var(--muted); margin-left: .4rem; }
 .split { display: flex; height: 10px; gap: 2px; }
 .split i { display: block; border-radius: 2px; min-width: 2px; }
-.split .ran { background: var(--track); } .split .stat { background: var(--ghost-soft); } .split .gh { background: var(--ghost); }
+.split .ran { background: var(--track); } .split .stat { background: var(--ghost-soft); } .split .unf { background: var(--ghost-mid); } .split .gh { background: var(--ghost); }
 .legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .legend b { color: var(--ink); font-weight: 600; }
 .legend span::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .4em; background: var(--k); border: 1px solid var(--rule); }
@@ -83,7 +83,7 @@ footer code { font-size: .85em; }
 <main>
   <header>
     <h1><span>Autocarros fantasma</span> em Lisboa</h1>
-    <p class="lede">Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
+    <p class="lede">Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Trips that started but were cut short are counted separately. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
     <p class="note" id="window"></p>
   </header>
   <div class="summary" id="summary"></div>
@@ -105,7 +105,7 @@ footer code { font-size: .85em; }
     <div class="scroll"><table>
       <thead><tr>
         <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
-        <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th>
+        <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th><th><button data-k="unfinished">Didn't finish</button></th>
         <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th>
         <th><button data-k="ontime">On time</button></th><th><button data-k="delay">Typical delay</button></th><th><button data-k="ontime">Grade</button></th>
       </tr></thead>
@@ -115,18 +115,19 @@ footer code { font-size: .85em; }
   </section>
   <section>
     <div class="bar-row">
-      <h2>Ghost trips</h2>
+      <h2>Ghost and unfinished trips</h2>
       <div class="controls"><label for="day">Day <select id="day"></select></label></div>
     </div>
     <p class="lede" id="ghost-count"></p>
     <div class="scroll"><table>
-      <thead><tr><th class="l">Scheduled</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Trip ID</th></tr></thead>
+      <thead><tr><th class="l">Scheduled</th><th class="l">Outcome</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Trip ID</th></tr></thead>
       <tbody id="ghosts"></tbody>
     </table></div>
-    <p class="lede">The page lists the latest 7 days. Every ghost trip in the report period is in <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
+    <p class="lede">The page lists the latest 7 days. Every such trip in the report period is in <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
   </section>
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
+    <p><b>Didn't finish.</b> The bus appeared and moved, but dropped out of the live feed without ever being seen on the final third of the trip's stops. This is the bus that starts its trip and then turns back, is diverted or is taken out of service before reaching the end.</p>
     <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
@@ -157,9 +158,10 @@ $("#summary").innerHTML = feeds.map(([, f]) => {
   const t = f.totals, n = t.scheduled || 1;
   return `<div class="op"><div class="label">${esc(f.name)}</div>
     <div class="big">${pct(t.ghost, t.scheduled)}<small>of scheduled trips never appeared</small></div>
-    <div class="split" role="img" aria-label="${t.ran} ran, ${t.stationary} never moved, ${t.ghost} ghost">
-      <i class="ran" style="flex:${t.ran / n}"></i>${t.stationary ? `<i class="stat" style="flex:${t.stationary / n}"></i>` : ""}${t.ghost ? `<i class="gh" style="flex:${t.ghost / n}"></i>` : ""}</div>
+    <div class="split" role="img" aria-label="${t.ran} ran, ${t.unfinished} didn't finish, ${t.stationary} never moved, ${t.ghost} ghost">
+      <i class="ran" style="flex:${t.ran / n}"></i>${t.unfinished ? `<i class="unf" style="flex:${t.unfinished / n}"></i>` : ""}${t.stationary ? `<i class="stat" style="flex:${t.stationary / n}"></i>` : ""}${t.ghost ? `<i class="gh" style="flex:${t.ghost / n}"></i>` : ""}</div>
     <div class="legend"><span style="--k:var(--track)"><b>${t.ran.toLocaleString()}</b> ran</span>
+      <span style="--k:var(--ghost-mid)"><b>${t.unfinished.toLocaleString()}</b> didn't finish</span>
       <span style="--k:var(--ghost-soft)"><b>${t.stationary.toLocaleString()}</b> never moved</span>
       <span style="--k:var(--ghost)"><b>${t.ghost.toLocaleString()}</b> ghost</span></div>
     <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div>
@@ -181,12 +183,12 @@ function draw() {
   const top = Math.max(.1, ...lines.map(l => l.ghost / l.scheduled));
   $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} of ${l.scheduled} scheduled trips never appeared">
     <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
-    <td>${l.scheduled}</td><td>${l.ghost}</td>
+    <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.unfinished}</td>
     <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td>
     <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
     <td>${l.grade ? gradeChip(l.grade) : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
-    || `<tr><td colspan="8" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+    || `<tr><td colspan="9" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
   $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
     ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
        <td>${d.grade ? gradeChip(d.grade) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
@@ -217,11 +219,11 @@ function drawGhosts() {
   const feed = DATA.feeds[$("#op").value], names = Object.fromEntries(feed.lines.map(l => [l.line, l.name]));
   const rows = feed.ghost_trips.filter(g => g[0] === $("#day").value);
   $("#ghost-count").textContent = rows.length
-    ? `${rows.length} scheduled ${rows.length === 1 ? "trip" : "trips"} on ${feed.name} never appeared in the live feed on this day.`
-    : `No ghost trips recorded for ${feed.name} yet.`;
+    ? `On this day ${rows.filter(g => g[6] === "ghost").length} scheduled trips on ${feed.name} never appeared in the live feed and ${rows.filter(g => g[6] !== "ghost").length} started but didn't finish.`
+    : `No ghost or unfinished trips recorded for ${feed.name} yet.`;
   $("#ghosts").innerHTML = rows.map(g => `<tr><td class="l">${hm.format(g[1] * 1000)}–${hm.format(g[2] * 1000)}</td>
-    <td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td>
-    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="5" class="l empty">Nothing to list.</td></tr>`;
+    <td class="l">${g[6] === "ghost" ? "Ghost" : "Didn't finish"}</td><td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td>
+    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="6" class="l empty">Nothing to list.</td></tr>`;
 }
 $("#day").addEventListener("change", drawGhosts);
 $("#op").addEventListener("change", drawDays);

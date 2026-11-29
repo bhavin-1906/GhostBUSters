@@ -55,6 +55,13 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
         z = zipfile.ZipFile(tmp)
         version = next((r.get("feed_version", "") for r in _rows(z, "feed_info.txt")), "")
         routes = {r["route_id"]: r for r in _rows(z, "routes.txt")}
+        # Carris Metropolitana renumbered many stops; its live feed still reports the
+        # old numbers. Record a stop as "id|old id|..." so either form matches.
+        alias = {}
+        for r in _rows(z, "stops.txt"):
+            ids = dict.fromkeys([r["stop_id"], *filter(None, (r.get("legacy_ids") or "").split("|"))])
+            alias[r["stop_id"]] = "|".join(ids)
+        aka = lambda sid: alias.get(sid, sid)
         services = {d: active_services(z, d) for d in dates}
         wanted = set().union(*services.values())
         trips = {r["trip_id"]: r for r in _rows(z, "trips.txt") if r["service_id"] in wanted}
@@ -92,15 +99,21 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
                 once = {sid for sid in (x[1] for x in seq) if sum(y[1] == sid for y in seq) == 1}
                 inner = [x for x in seq[1:-1] if x[1] in once] or [seq[len(seq) // 2]]
                 mid = min(inner, key=lambda x: abs(seq.index(x) - len(seq) // 2))
+                # Final third of the trip, minus stops also served earlier: being
+                # seen at any of these means the vehicle got near the end.
+                cut = len(seq) - max(1, len(seq) // 3)
+                earlier = {x[1] for x in seq[:cut]}
+                tail = [x[1] for x in seq[cut:] if x[1] not in earlier]
                 route = routes.get(t["route_id"], {})
                 rows.append((
                     feed.key, date, tid, t["route_id"],
                     route.get("route_short_name") or t["route_id"], route.get("route_long_name", ""),
                     t.get("direction_id", ""), day0 + first[3], day0 + last[2], version,
-                    first[1], mid[1], day0 + mid[2], last[1],
+                    aka(first[1]), aka(mid[1]), day0 + mid[2], aka(last[1]),
+                    " ".join(dict.fromkeys(aka(s) for s in tail)),
                 ))
             con.execute("DELETE FROM scheduled WHERE feed=? AND service_date=?", (feed.key, date))
-            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             counts[date] = len(rows)
     return counts
 

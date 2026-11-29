@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS sightings (
     lat0 REAL, lon0 REAL, max_disp_m REAL NOT NULL DEFAULT 0,
     -- observed unix times at the trip's three checkpoints (see punctuality.py)
     obs_first INTEGER, obs_mid INTEGER, obs_last INTEGER,
+    -- 1 if the vehicle was seen on the final third of the trip's stops, 0 if the
+    -- trip left the feed without getting there, NULL if unknown
+    finished INTEGER,
     PRIMARY KEY (feed, trip_id, first_seen)
 ) WITHOUT ROWID;
 
@@ -29,6 +32,8 @@ CREATE TABLE IF NOT EXISTS scheduled (
     -- checkpoints for punctuality: first stop (departs start_ts), a middle
     -- stop (due mid_ts) and the last stop (due end_ts)
     stop_first TEXT, stop_mid TEXT, mid_ts INTEGER, stop_last TEXT,
+    -- space-separated ids of the stops in the final third of the trip
+    stops_end TEXT,
     PRIMARY KEY (feed, service_date, trip_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS scheduled_start ON scheduled (feed, start_ts);
@@ -45,8 +50,9 @@ CREATE TABLE IF NOT EXISTS visits (
 
 # Columns added after the first release, for databases created before them.
 MIGRATIONS = {
-    "sightings": ["obs_first INTEGER", "obs_mid INTEGER", "obs_last INTEGER"],
-    "scheduled": ["stop_first TEXT", "stop_mid TEXT", "mid_ts INTEGER", "stop_last TEXT"],
+    "sightings": ["obs_first INTEGER", "obs_mid INTEGER", "obs_last INTEGER", "finished INTEGER"],
+    "scheduled": ["stop_first TEXT", "stop_mid TEXT", "mid_ts INTEGER", "stop_last TEXT",
+                  "stops_end TEXT"],
 }
 
 

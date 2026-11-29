@@ -30,6 +30,11 @@ def http_get(url: str, timeout: int = 60) -> bytes:
         return r.read()
 
 
+def _stop(stop_id) -> str:
+    stop_id = str(stop_id or "")
+    return "" if stop_id.startswith("UNAVAILABLE") else stop_id
+
+
 def _carris_metropolitana(url: str) -> Iterator[Vehicle]:
     for v in json.loads(http_get(url)):
         if not v.get("trip_id") or not v.get("timestamp"):
@@ -37,7 +42,7 @@ def _carris_metropolitana(url: str) -> Iterator[Vehicle]:
         yield Vehicle(
             v["trip_id"], v.get("route_id") or "", str(v.get("id") or ""),
             int(v["timestamp"] / 1000), float(v.get("lat") or 0), float(v.get("lon") or 0),
-            str(v.get("stop_id") or ""), v.get("current_status") == "STOPPED_AT",
+            _stop(v.get("stop_id")), v.get("current_status") == "STOPPED_AT",
         )
 
 

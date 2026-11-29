@@ -21,10 +21,10 @@ from .collect import NEW_RUN_GAP_S, _dist_m
 
 POLL_COLS = "feed, ts, n_vehicles"
 SIGHT_COLS = ("feed, trip_id, first_seen, last_seen, n, route_id, vehicle_id, lat0, lon0, max_disp_m, "
-              "obs_first, obs_mid, obs_last")
+              "obs_first, obs_mid, obs_last, finished")
 SCHED_COLS = ("feed, service_date, trip_id, route_id, line, line_name, direction, "
-              "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last")
-N_SIGHT, N_SCHED = 13, 14
+              "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last, stops_end")
+N_SIGHT, N_SCHED = 14, 15
 
 
 def _write(path: Path, header: str, rows) -> int:
@@ -57,7 +57,7 @@ def _archived_checkpoints(root: Path, days: set[str]) -> dict:
         for f in sorted((root / "schedule" / day).glob("*.csv.gz")):
             for r in _read(f, N_SCHED):
                 if r[10]:
-                    cp[(r[0], r[2])] = (r[10], r[11], r[13])
+                    cp[(r[0], r[2])] = punctuality.checkpoint(r[10], r[11], r[13], r[14])
     return cp
 
 
@@ -99,10 +99,11 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
             for f in sorted(d.glob("*.polls.csv.gz")):
                 con.executemany("INSERT OR IGNORE INTO polls VALUES (?,?,?)", _read(f))
             for f in sorted(d.glob("*.sightings.csv.gz")):
-                for feed, trip, a, b, n, route, veh, lat, lon, disp, o1, o2, o3 in _read(f, N_SIGHT):
+                for feed, trip, a, b, n, route, veh, lat, lon, disp, o1, o2, o3, fin in _read(f, N_SIGHT):
                     sightings.append([feed, trip, int(a), int(b), int(n), route, veh,
                                       float(lat), float(lon), float(disp),
-                                      *(int(o) if o else None for o in (o1, o2, o3))])
+                                      *(int(o) if o else None for o in (o1, o2, o3)),
+                                      int(fin) if fin is not None else None])
         # Overlapping runs each saw part of the same trip: merge those rows.
         sightings.sort(key=lambda r: (r[0], r[1], r[2]))
         merged: list[list] = []
@@ -115,12 +116,14 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
                 for i in (10, 11, 12):  # checkpoint times: keep whichever run observed them
                     if r[i] is not None and (m[i] is None or r[i] < m[i]):
                         m[i] = r[i]
+                if r[13] is not None:  # finished if any run saw it near the end
+                    m[13] = max(m[13] or 0, r[13])
             else:
                 merged.append(r)
-        con.executemany("INSERT OR REPLACE INTO sightings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)", merged)
+        con.executemany("INSERT OR REPLACE INTO sightings VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", merged)
         for d in days("schedule"):
             for f in sorted(d.glob("*.csv.gz")):
                 con.executemany(
-                    "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
+                    "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
     c = lambda t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
     print(f"built: {c('polls')} polls, {c('sightings')} sightings, {c('scheduled')} scheduled trips")

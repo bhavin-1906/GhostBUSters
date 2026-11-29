@@ -4,6 +4,8 @@ A scheduled trip is *evaluable* only if the collector was polling for its whole
 scheduled span (no gap longer than --max-gap). Each evaluable trip is then:
   ran         its trip_id appeared in the live feed and the vehicle moved
   stationary  its trip_id appeared but the vehicle never moved >= 200 m
+  unfinished  it appeared and moved, but left the live feed without being seen
+              on the final third of its stops
   ghost       its trip_id never appeared
 Lines where no trip was ever seen moving are reported as untracked instead.
 """
@@ -38,7 +40,7 @@ def covered_segments(polls: list[int], max_gap: int) -> list[tuple[int, int]]:
 
 
 def _blank() -> dict:
-    return {"scheduled": 0, "ran": 0, "stationary": 0, "ghost": 0,
+    return {"scheduled": 0, "ran": 0, "unfinished": 0, "stationary": 0, "ghost": 0,
             "checkpoints": 0, "early": 0, "ontime": 0, "late": 0}
 
 
@@ -54,11 +56,11 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     seg_starts = [s for s, _ in segs]
 
     seen: dict[str, list[tuple]] = defaultdict(list)
-    for tid, a, b, disp, o1, o2, o3 in con.execute(
-        "SELECT trip_id, first_seen, last_seen, max_disp_m, obs_first, obs_mid, obs_last "
+    for tid, a, b, disp, o1, o2, o3, fin in con.execute(
+        "SELECT trip_id, first_seen, last_seen, max_disp_m, obs_first, obs_mid, obs_last, finished "
         "FROM sightings WHERE feed=?", (feed,)
     ):
-        seen[tid].append((a, b, disp, o1, o2, o3))
+        seen[tid].append((a, b, disp, o1, o2, o3, fin))
 
     lines: dict[str, dict] = {}
     trips: list[tuple[str, int, str, str, list[int]]] = []
@@ -77,16 +79,23 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
             not_evaluable += 1
             continue
         runs = [r for r in seen.get(tid, ()) if r[0] <= e + LATE_S and r[1] >= s - EARLY_S]
-        status = "ghost" if not runs else "ran" if max(r[2] for r in runs) >= MOVED_M else "stationary"
+        if not runs:
+            status = "ghost"
+        elif max(r[2] for r in runs) < MOVED_M:
+            status = "stationary"
+        elif any(r[6] == 0 for r in runs) and not any(r[6] == 1 for r in runs):
+            status = "unfinished"
+        else:
+            status = "ran"
         ln = lines.setdefault(line, {"line": line, "name": name, **_blank()})
         ln["scheduled"] += 1
         ln[status] += 1
-        if status == "ghost":
-            ghosts.append({"date": date, "start": s, "end": e, "line": line, "name": name,
+        if status in ("ghost", "unfinished"):
+            ghosts.append({"outcome": status, "date": date, "start": s, "end": e, "line": line, "name": name,
                            "direction": direction, "trip_id": tid})
         # Punctuality: observed minus scheduled time at each checkpoint we caught.
         delays = []
-        if status == "ran":
+        if status in ("ran", "unfinished"):
             for due, i in ((s, 3), (mid, 4), (e, 5)):
                 obs = next((r[i] for r in runs if r[i]), None)
                 if obs and due and punctuality.classify(obs - due):
@@ -142,7 +151,7 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         "totals": totals,
         "lines": sorted(lines.values(), key=lambda l: l["line"]),
         "hours": [{"hour": h, **v} for h, v in sorted(hours.items())],
-        "ghost_trips": [[g["date"], g["start"], g["end"], g["line"], g["direction"], g["trip_id"]]
+        "ghost_trips": [[g["date"], g["start"], g["end"], g["line"], g["direction"], g["trip_id"], g["outcome"]]
                         for g in recent],
         "_all_ghosts": ghosts,
         "weekdays": [{"weekday": i, **v} for i, v in enumerate(weekdays)],
@@ -163,12 +172,12 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
     out.mkdir(parents=True, exist_ok=True)
     with open(out / "ghost_trips.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["operator", "service_date", "line", "route", "direction",
+        w.writerow(["operator", "outcome", "service_date", "line", "route", "direction",
                     "scheduled_departure", "scheduled_arrival", "trip_id"])
         for feed in data["feeds"].values():
             for g in feed.pop("_all_ghosts"):
                 hm = lambda t: datetime.fromtimestamp(t, TZ).strftime("%Y-%m-%d %H:%M")
-                w.writerow([feed["name"], g["date"], g["line"], g["name"], g["direction"],
+                w.writerow([feed["name"], g["outcome"], g["date"], g["line"], g["name"], g["direction"],
                             hm(g["start"]), hm(g["end"]), g["trip_id"]])
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     (out / "report.json").write_text(payload, encoding="utf-8")
@@ -181,7 +190,7 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
         pct = 100 * t["ghost"] / t["scheduled"] if t["scheduled"] else 0
         ot = 100 * t["ontime"] / t["checkpoints"] if t["checkpoints"] else 0
         print(f"{d['name']}: {t['scheduled']} evaluable trips, {t['ran']} ran, "
-              f"{t['stationary']} stationary, {t['ghost']} ghost ({pct:.1f}%); "
+              f"{t['unfinished']} unfinished, {t['stationary']} stationary, {t['ghost']} ghost ({pct:.1f}%); "
               f"{d['not_evaluable']} not evaluable; on time at {t['ontime']}/{t['checkpoints']} "
               f"checkpoints ({ot:.1f}%)")
     print(f"wrote {out/'report.json'}, {out/'ghost_trips.csv'} and {out/'index.html'}")

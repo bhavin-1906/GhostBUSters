@@ -63,6 +63,9 @@ then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
 - **Ran**: the trip's ID appeared live (from 30 min before to 60 min after its
   scheduled span) and the vehicle moved at least 200 m.
 - **Never moved**: the ID appeared but the vehicle stayed within 200 m.
+- **Didn't finish**: the ID appeared and the vehicle moved, but it left the
+  live feed without ever being seen at a stop in the final third of the trip
+  (turned back, diverted, taken out of service).
 - **Ghost**: the ID never appeared.
 - **Untracked line**: no trip on the line was ever seen moving. The line is
   listed separately and excluded from totals.

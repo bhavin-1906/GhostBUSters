@@ -19,6 +19,7 @@ import sqlite3
 from .feeds import FEEDS
 
 HALF_POLL_S = 30   # a target change is noticed up to one poll late; split the difference
+MIN_STOPS_SEEN = 3  # stops a vehicle must report before "didn't finish" can be concluded
 SETTLE_S = 120     # a visit still open this close to the end of collection is not trusted
 
 EARLY_S, LATE_S = -60, 300          # on time: up to 1 min early, up to 5 min late
@@ -50,7 +51,7 @@ def grade(ontime: int, n: int) -> int | None:
 
 
 def fill_observations(con: sqlite3.Connection,
-                      checkpoints: dict[tuple[str, str], tuple[str, str, str]]) -> int:
+                      checkpoints: dict[tuple[str, str], tuple]) -> int:
     """Set sightings.obs_* from the visits table. checkpoints: (feed, trip_id) -> stop ids."""
     end = dict(con.execute("SELECT feed, max(ts) FROM polls GROUP BY feed"))
     visits: dict[tuple, list] = {}
@@ -65,14 +66,21 @@ def fill_observations(con: sqlite3.Connection,
         cp = checkpoints.get((feed, trip))
         if not cp:
             continue
-        first, mid, last = cp
+        first, mid, last, tail = cp
+        # Did the trip get near its end? Unknown while it may still be running.
+        finished = None
+        if tail:
+            if any(v[0] in tail for v in vs):
+                finished = 1
+            elif len(vs) >= MIN_STOPS_SEEN and vs[-1][1] < end.get(feed, 0) - SETTLE_S:
+                # Only when the vehicle's stop was visibly updating; some vehicles
+                # report one stale stop for a whole trip, which proves nothing.
+                finished = 0
         if not FEEDS[feed].stop_is_next:
             # Visit 0 began before we were watching, so it cannot be timed.
-            started = {}
-            for i in range(1, len(vs)):
-                started.setdefault(vs[i][0], vs[i][3] - HALF_POLL_S)
-            arrived_last = vs[-1][3] - HALF_POLL_S if len(vs) > 1 and vs[-1][0] == last else None
-            updates.append((None, started.get(mid), arrived_last, feed, trip, fs))
+            at_mid = next((vs[i][3] - HALF_POLL_S for i in range(1, len(vs)) if vs[i][0] in mid), None)
+            at_last = vs[-1][3] - HALF_POLL_S if len(vs) > 1 and vs[-1][0] in last else None
+            updates.append((None, at_mid, at_last, finished, feed, trip, fs))
             continue
         horizon = end.get(feed, 0) - SETTLE_S
 
@@ -89,29 +97,36 @@ def fill_observations(con: sqlite3.Connection,
 
         obs_first = obs_mid = obs_last = None
         # Departure: we must have watched the vehicle sit at the first stop and then leave it.
-        if vs[0][0] == first and len(vs) > 1:
+        if vs[0][0] in first and len(vs) > 1:
             obs_first = vs[0][1] + HALF_POLL_S
         for i in range(1, len(vs)):
-            if vs[i][0] == mid:
+            if vs[i][0] in mid:
                 obs_mid = reached(i, True)
                 break
         # Arrival at the last stop only counts when the feed reports the vehicle
         # stopped there: a finished vehicle can keep its trip and target for a
         # whole layover, so "target stopped changing" would read as very late.
-        if vs[-1][0] == last:
+        if vs[-1][0] in last:
             obs_last = reached(len(vs) - 1, False)
-        updates.append((obs_first, obs_mid, obs_last, feed, trip, fs))
+        updates.append((obs_first, obs_mid, obs_last, finished, feed, trip, fs))
     with con:
         con.executemany(
-            "UPDATE sightings SET obs_first=?, obs_mid=?, obs_last=? "
+            "UPDATE sightings SET obs_first=?, obs_mid=?, obs_last=?, finished=? "
             "WHERE feed=? AND trip_id=? AND first_seen=?", updates)
     return len(updates)
 
 
-def checkpoints_from_db(con: sqlite3.Connection) -> dict[tuple[str, str], tuple[str, str, str]]:
+def checkpoint(first: str, mid: str, last: str, stops_end: str | None) -> tuple:
+    """Each stop is stored as "id|alias|..."; return a set of acceptable ids per checkpoint."""
+    ids = lambda s: frozenset((s or "").split("|"))
+    tail = frozenset(i for s in (stops_end or "").split() for i in s.split("|"))
+    return (ids(first), ids(mid), ids(last), tail)
+
+
+def checkpoints_from_db(con: sqlite3.Connection) -> dict[tuple[str, str], tuple]:
     return {
-        (feed, trip): (a, b, c)
-        for feed, trip, a, b, c in con.execute(
-            "SELECT feed, trip_id, stop_first, stop_mid, stop_last FROM scheduled "
+        (feed, trip): checkpoint(a, b, c, tail)
+        for feed, trip, a, b, c, tail in con.execute(
+            "SELECT feed, trip_id, stop_first, stop_mid, stop_last, stops_end FROM scheduled "
             "WHERE stop_first IS NOT NULL ORDER BY service_date")
     }
