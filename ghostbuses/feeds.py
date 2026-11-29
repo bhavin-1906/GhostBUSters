@@ -77,6 +77,9 @@ class Feed:
     # The operator's own published count of scheduled vs. run trips per line and day.
     official_url: str = ""
 
+    # Lines left out of the report (regex on the public line number), and why.
+    exclude_lines: str = ""
+    exclude_reason: str = ""
     alerts_url: str = ""   # service alerts, GTFS-RT style JSON
     demand_url: str = ""   # passengers (ticket validations) per line per day
 
@@ -135,6 +138,10 @@ FEEDS: dict[str, Feed] = {
             "https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions",
             _gtfs_rt,
             stop_is_next=False,
+            # Carris labels every route as a bus in its timetable; its trams (12E, 15E,
+            # 18E, 24E, 25E, 28E) and funiculars and lift (51E-55E) all end in "E".
+            exclude_lines=r"E$",
+            exclude_reason="trams, funiculars and the Santa Justa lift",
         ),
     ]
 }

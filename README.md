@@ -131,5 +131,8 @@ reusing anything derived from it. The report page carries the credit.
 
 - A bus with a dead tracker, or one run under a different trip ID, looks like a
   ghost. The numbers are an upper bound on missed service.
+- Buses only. Carris trams, funiculars and the Santa Justa lift are left out
+  (`exclude_lines` in `ghostbuses/feeds.py`): many trams run without
+  reporting their trip, which made them look like ghosts.
 - Metro, CP, Fertagus and the ferries are not covered; add them in
   `ghostbuses/feeds.py` if they publish live trip-level data.

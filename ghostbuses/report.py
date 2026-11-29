@@ -14,6 +14,7 @@ from __future__ import annotations
 import bisect
 import csv
 import json
+import re
 import sqlite3
 import time
 from collections import defaultdict
@@ -78,7 +79,12 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     if end:
         q, args = q + " AND service_date<=?", args + [end]
     ghosts: list[dict] = []
+    skip = re.compile(FEEDS[feed].exclude_lines) if FEEDS[feed].exclude_lines else None
+    excluded: set[str] = set()
     for date, tid, line, name, s, e, mid, direction, km in con.execute(q, args):
+        if skip and skip.search(line or ""):
+            excluded.add(line)
+            continue
         i = bisect.bisect_right(seg_starts, s) - 1
         if i < 0 or e > segs[i][1]:
             not_evaluable += 1
@@ -219,6 +225,8 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     failed_listed = [g for g in ghosts]
     return {
         "name": FEEDS[feed].name,
+        "excluded_lines": sorted(excluded),
+        "excluded_reason": FEEDS[feed].exclude_reason,
         "official": official,
         "riders": riders,
         "alerts": alerts[-ALERT_LIST_MAX:],

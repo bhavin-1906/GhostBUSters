@@ -83,7 +83,7 @@ footer code { font-size: .85em; }
 <main>
   <header>
     <h1><span>Autocarros fantasma</span> em Lisboa</h1>
-    <p class="lede">Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Trips that started but were cut short are counted separately. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
+    <p class="lede">Buses only. Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Trips that started but were cut short are counted separately. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
     <p class="note" id="window"></p>
   </header>
   <div class="summary" id="summary"></div>
@@ -137,7 +137,7 @@ footer code { font-size: .85em; }
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
     <p><b>Didn't finish.</b> The bus appeared and moved, but dropped out of the live feed without ever being seen on the final third of the trip's stops. This is the bus that starts its trip and then turns back, is diverted or is taken out of service before reaching the end.</p>
     <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
-    <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
+    <p><b>Untracked lines.</b> Carris trams, funiculars and the Santa Justa lift are left out entirely; this report is about buses. Beyond that, if no trip on a line was ever seen moving, the line has no usable live data. Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
     <p><b>Kilometres.</b> Each trip's length is measured along its route in the timetable. "Km scheduled" adds up the checked trips on a line; "km not run" adds up those that were ghosts, never moved or didn't finish. A trip that didn't finish counts in full, although part of it was run.</p>
     <p><b>Riders affected.</b> For Carris Metropolitana, each line's passenger count is divided by its number of trips on the same days to get typical riders per trip. A failed trip (ghost, didn't finish or never moved) counts for that many riders. It is an estimate of who was let down, not a count of people at stops.</p>
@@ -220,8 +220,11 @@ function draw() {
        <td>${pct(d.ghost, d.scheduled)}</td><td>${d.scheduled.toLocaleString()}</td>`
     : `<td class="l nograde" colspan="5">No data yet</td>`) + `</tr>`).join("");
   const un = feed.lines.filter(l => l.untracked);
-  $("#untracked").hidden = !un.length;
-  $("#untracked").textContent = `Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`;
+  const notes = [];
+  if (feed.excluded_lines.length) notes.push(`Left out on purpose (${feed.excluded_reason}): ${feed.excluded_lines.join(", ")}.`);
+  if (un.length) notes.push(`Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`);
+  $("#untracked").hidden = !notes.length;
+  $("#untracked").textContent = notes.join(" ");
   document.querySelectorAll("th").forEach(th => {
     if (!th.querySelector("button")) return;
     const b = th.querySelector("button");
