@@ -69,8 +69,8 @@ then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
 
 ## Punctuality grades
 
-The live feeds say which stop each vehicle is heading to. The moment that
-target changes is, to within one poll, when the vehicle reached the stop. Each
+The live feeds attach a stop to each vehicle. The moment that stop changes
+is, to within one poll, when the vehicle reached a stop. Each
 trip that ran is timed at up to three checkpoints: leaving its first stop,
 reaching a middle stop, reaching its last stop.
 
@@ -79,10 +79,11 @@ reaching a middle stop, reaching its last stop.
   Portuguese school exams: 20 is every timing on time, 70% on time earns the
   pass mark of 10 (linear on each side). No grade under 20 timings.
 - The report also breaks punctuality and ghost rate down by day of the week.
-- A stop is only timed if the collector watched the bus approach it. Arrival
-  at the last stop is timed only when the feed reports the bus stopped there
-  (Carris Metropolitana does, Carris does not), because a finished bus can
-  keep its trip for a whole layover.
+- A stop is only timed if the collector watched the bus reach it.
+- The two feeds mean different things by a vehicle's stop: Carris
+  Metropolitana gives the stop ahead, Carris the stop just passed (checked
+  against stop coordinates). `Feed.stop_is_next` records this. Carris trips
+  are therefore timed at the middle and last stop only.
 - Thresholds live at the top of `ghostbuses/punctuality.py`.
 
 On very frequent lines riders care about even gaps between buses more than the

@@ -1,13 +1,22 @@
 """Turn the collector's stop visits into observed times at three checkpoints.
 
-The live feeds say which stop a vehicle is heading to. The last moment a
-vehicle still reported stop S as its target is, to within one poll, when it
-reached S. For each trip we keep that moment for its first stop (departure),
-a middle stop and its last stop, and later compare them with the timetable.
+The live feeds attach a stop to every vehicle, and the moment that stop changes
+is, to within one poll, the moment the vehicle reached a stop. Which stop
+depends on the operator (Feed.stop_is_next):
+
+  stop ahead (Carris Metropolitana): the vehicle reached S when it stopped
+      reporting S; it left the first stop when it stopped reporting it.
+  stop just passed (Carris): the vehicle reached S when it started reporting
+      S. Leaving the first stop cannot be seen, so it is not timed.
+
+For each trip we keep that moment for its first stop (departure), a middle
+stop and its last stop, and later compare them with the timetable.
 """
 from __future__ import annotations
 
 import sqlite3
+
+from .feeds import FEEDS
 
 HALF_POLL_S = 30   # a target change is noticed up to one poll late; split the difference
 SETTLE_S = 120     # a visit still open this close to the end of collection is not trusted
@@ -49,7 +58,7 @@ def fill_observations(con: sqlite3.Connection,
         "SELECT feed, trip_id, first_seen, stop_id, t_in, t_out, stopped_ts FROM visits "
         "ORDER BY feed, trip_id, first_seen, visit"
     ):
-        visits.setdefault((feed, trip, fs), []).append((stop, t_out, stopped))
+        visits.setdefault((feed, trip, fs), []).append((stop, t_out, stopped, t_in))
 
     updates = []
     for (feed, trip, fs), vs in visits.items():
@@ -57,6 +66,14 @@ def fill_observations(con: sqlite3.Connection,
         if not cp:
             continue
         first, mid, last = cp
+        if not FEEDS[feed].stop_is_next:
+            # Visit 0 began before we were watching, so it cannot be timed.
+            started = {}
+            for i in range(1, len(vs)):
+                started.setdefault(vs[i][0], vs[i][3] - HALF_POLL_S)
+            arrived_last = vs[-1][3] - HALF_POLL_S if len(vs) > 1 and vs[-1][0] == last else None
+            updates.append((None, started.get(mid), arrived_last, feed, trip, fs))
+            continue
         horizon = end.get(feed, 0) - SETTLE_S
 
         def reached(i: int, by_target_change: bool) -> int | None:
@@ -64,7 +81,7 @@ def fill_observations(con: sqlite3.Connection,
             # have been parked at this stop for a long time), so it cannot be timed.
             if i == 0:
                 return None
-            stop, t_out, stopped = vs[i]
+            stop, t_out, stopped, _ = vs[i]
             if stopped:
                 return stopped
             closed = i < len(vs) - 1 or t_out < horizon

@@ -64,6 +64,9 @@ class Feed:
     gtfs_url: str
     vehicles_url: str
     fetch: Callable[[str], Iterator[Vehicle]]
+    # What a vehicle's stop_id means, measured against stop coordinates: the stop
+    # ahead of it (True) or the stop it has just passed (False).
+    stop_is_next: bool = True
 
     def vehicles(self) -> list[Vehicle]:
         return list(self.fetch(self.vehicles_url))
@@ -83,6 +86,7 @@ FEEDS: dict[str, Feed] = {
             "https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS",
             "https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions",
             _gtfs_rt,
+            stop_is_next=False,
         ),
     ]
 }
