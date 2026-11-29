@@ -67,10 +67,24 @@ then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
 - **Untracked line**: no trip on the line was ever seen moving. The line is
   listed separately and excluded from totals.
 
+## Punctuality grades
+
+The live feeds say which stop each vehicle is heading to. The moment that
+target changes is, to within one poll, when the vehicle reached the stop. Each
+trip that ran is timed at up to three checkpoints: leaving its first stop,
+reaching a middle stop, reaching its last stop.
+
+- **On time**: 1 minute early to 5 minutes late (the usual transit standard).
+- **Grade** per line = share of on-time timings: A ≥ 90%, B ≥ 80%, C ≥ 70%,
+  D ≥ 60%, E below. No grade under 20 timings.
+- Thresholds live at the top of `ghostbuses/punctuality.py`.
+
+On very frequent lines riders care about even gaps between buses more than the
+timetable; this grade does not measure that.
+
 ## Limits
 
 - A bus with a dead tracker, or one run under a different trip ID, looks like a
   ghost. The numbers are an upper bound on missed service.
-- It measures whether a trip ran, not whether it was on time.
 - Metro, CP, Fertagus and the ferries are not covered; add them in
   `ghostbuses/feeds.py` if they publish live trip-level data.

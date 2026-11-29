@@ -17,6 +17,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from . import punctuality
 from .feeds import FEEDS
 from .schedule import TZ
 
@@ -35,7 +36,14 @@ def covered_segments(polls: list[int], max_gap: int) -> list[tuple[int, int]]:
 
 
 def _blank() -> dict:
-    return {"scheduled": 0, "ran": 0, "stationary": 0, "ghost": 0}
+    return {"scheduled": 0, "ran": 0, "stationary": 0, "ghost": 0,
+            "checkpoints": 0, "early": 0, "ontime": 0, "late": 0}
+
+
+def _finish(bucket: dict, delays: list[int] | None = None) -> None:
+    bucket["grade"] = punctuality.grade(bucket["ontime"], bucket["checkpoints"])
+    if delays:
+        bucket["median_delay_s"] = sorted(delays)[len(delays) // 2]
 
 
 def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | None, max_gap: int) -> dict:
@@ -43,22 +51,24 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     segs = covered_segments(polls, max_gap)
     seg_starts = [s for s, _ in segs]
 
-    seen: dict[str, list[tuple[int, int, float]]] = defaultdict(list)
-    for tid, a, b, disp in con.execute(
-        "SELECT trip_id, first_seen, last_seen, max_disp_m FROM sightings WHERE feed=?", (feed,)
+    seen: dict[str, list[tuple]] = defaultdict(list)
+    for tid, a, b, disp, o1, o2, o3 in con.execute(
+        "SELECT trip_id, first_seen, last_seen, max_disp_m, obs_first, obs_mid, obs_last "
+        "FROM sightings WHERE feed=?", (feed,)
     ):
-        seen[tid].append((a, b, disp))
+        seen[tid].append((a, b, disp, o1, o2, o3))
 
     lines: dict[str, dict] = {}
-    trips: list[tuple[str, int, str, str]] = []
+    trips: list[tuple[str, int, str, str, list[int]]] = []
+    line_delays: dict[str, list[int]] = defaultdict(list)
     not_evaluable = 0
-    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts FROM scheduled WHERE feed=?"
+    q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts FROM scheduled WHERE feed=?"
     args: list = [feed]
     if start:
         q, args = q + " AND service_date>=?", args + [start]
     if end:
         q, args = q + " AND service_date<=?", args + [end]
-    for date, tid, line, name, s, e in con.execute(q, args):
+    for date, tid, line, name, s, e, mid in con.execute(q, args):
         i = bisect.bisect_right(seg_starts, s) - 1
         if i < 0 or e > segs[i][1]:
             not_evaluable += 1
@@ -68,7 +78,15 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         ln = lines.setdefault(line, {"line": line, "name": name, **_blank()})
         ln["scheduled"] += 1
         ln[status] += 1
-        trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status))
+        # Punctuality: observed minus scheduled time at each checkpoint we caught.
+        delays = []
+        if status == "ran":
+            for due, i in ((s, 3), (mid, 4), (e, 5)):
+                obs = next((r[i] for r in runs if r[i]), None)
+                if obs and due and punctuality.classify(obs - due):
+                    delays.append(obs - due)
+        line_delays[line] += delays
+        trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status, delays))
 
     # A line on which no trip was ever seen moving is not being tracked at all
     # (e.g. Carris' funiculars and the Santa Justa lift). Calling its whole
@@ -77,12 +95,22 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     for ln in lines.values():
         ln["untracked"] = ln["ran"] == 0
     totals, hours, days = _blank(), defaultdict(_blank), defaultdict(_blank)
-    for line, hour, date, status in trips:
-        if lines[line]["untracked"]:
-            continue
-        for bucket in (totals, hours[hour], days[date]):
-            bucket["scheduled"] += 1
-            bucket[status] += 1
+    all_delays: list[int] = []
+    for line, hour, date, status, delays in trips:
+        tracked = not lines[line]["untracked"]
+        for bucket in (lines[line], *((totals, hours[hour], days[date]) if tracked else ())):
+            if bucket is not lines[line]:
+                bucket["scheduled"] += 1
+                bucket[status] += 1
+            for d in delays:
+                bucket["checkpoints"] += 1
+                bucket[punctuality.classify(d)] += 1
+        all_delays += delays if tracked else []
+    for ln in lines.values():
+        _finish(ln, line_delays[ln["line"]])
+    _finish(totals, all_delays)
+    for b in (*hours.values(), *days.values()):
+        _finish(b)
 
     return {
         "name": FEEDS[feed].name,
@@ -98,6 +126,8 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
 
 def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str | None,
         max_gap: int, out_dir: str) -> None:
+    if con.execute("SELECT 1 FROM visits LIMIT 1").fetchone():  # a collector's own database
+        punctuality.fill_observations(con, punctuality.checkpoints_from_db(con))
     data = {
         "generated": int(time.time()),
         "max_gap_s": max_gap,
@@ -114,7 +144,9 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
     for f, d in data["feeds"].items():
         t = d["totals"]
         pct = 100 * t["ghost"] / t["scheduled"] if t["scheduled"] else 0
+        ot = 100 * t["ontime"] / t["checkpoints"] if t["checkpoints"] else 0
         print(f"{d['name']}: {t['scheduled']} evaluable trips, {t['ran']} ran, "
               f"{t['stationary']} stationary, {t['ghost']} ghost ({pct:.1f}%); "
-              f"{d['not_evaluable']} not evaluable")
+              f"{d['not_evaluable']} not evaluable; on time at {t['ontime']}/{t['checkpoints']} "
+              f"checkpoints ({ot:.1f}%)")
     print(f"wrote {out/'report.json'} and {out/'index.html'}")

@@ -60,26 +60,22 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
         trips = {r["trip_id"]: r for r in _rows(z, "trips.txt") if r["service_id"] in wanted}
 
         # stop_times is huge (1 GB for Carris Metropolitana): stream it once.
-        span: dict[str, list[int]] = {}
+        stops: dict[str, list[tuple[int, str, int, int]]] = {}  # seq, stop_id, arrive, depart
         with z.open("stop_times.txt") as f:
             reader = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
             head = next(reader)
-            i_trip, i_arr, i_dep = (head.index(c) for c in ("trip_id", "arrival_time", "departure_time"))
+            i_trip, i_arr, i_dep, i_stop, i_seq = (head.index(c) for c in (
+                "trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence"))
             for row in reader:
                 tid = row[i_trip]
                 if tid not in trips:
                     continue
-                for t in (row[i_dep], row[i_arr]):
-                    if not t:
-                        continue
-                    s = _secs(t)
-                    cur = span.get(tid)
-                    if cur is None:
-                        span[tid] = [s, s]
-                    elif s < cur[0]:
-                        cur[0] = s
-                    elif s > cur[1]:
-                        cur[1] = s
+                arr, dep = row[i_arr] or row[i_dep], row[i_dep] or row[i_arr]
+                if not arr:
+                    continue  # untimed stop
+                stops.setdefault(tid, []).append((int(row[i_seq]), row[i_stop], _secs(arr), _secs(dep)))
+        for seq in stops.values():
+            seq.sort()
 
     counts = {}
     with con:
@@ -87,16 +83,19 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
             day0 = service_day_start(date)
             rows = []
             for tid, t in trips.items():
-                if t["service_id"] not in services[date] or tid not in span:
+                if t["service_id"] not in services[date] or tid not in stops:
                     continue
+                seq = stops[tid]
+                first, mid, last = seq[0], seq[len(seq) // 2], seq[-1]
                 route = routes.get(t["route_id"], {})
                 rows.append((
                     feed.key, date, tid, t["route_id"],
                     route.get("route_short_name") or t["route_id"], route.get("route_long_name", ""),
-                    t.get("direction_id", ""), day0 + span[tid][0], day0 + span[tid][1], version,
+                    t.get("direction_id", ""), day0 + first[3], day0 + last[2], version,
+                    first[1], mid[1], day0 + mid[2], last[1],
                 ))
             con.execute("DELETE FROM scheduled WHERE feed=? AND service_date=?", (feed.key, date))
-            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
             counts[date] = len(rows)
     return counts
 

@@ -20,6 +20,8 @@ class Vehicle(NamedTuple):
     ts: int  # unix seconds of the position report
     lat: float
     lon: float
+    stop_id: str = ""   # the stop the vehicle is at or heading to
+    stopped: bool = False
 
 
 def http_get(url: str, timeout: int = 60) -> bytes:
@@ -35,6 +37,7 @@ def _carris_metropolitana(url: str) -> Iterator[Vehicle]:
         yield Vehicle(
             v["trip_id"], v.get("route_id") or "", str(v.get("id") or ""),
             int(v["timestamp"] / 1000), float(v.get("lat") or 0), float(v.get("lon") or 0),
+            str(v.get("stop_id") or ""), v.get("current_status") == "STOPPED_AT",
         )
 
 
@@ -50,6 +53,7 @@ def _gtfs_rt(url: str) -> Iterator[Vehicle]:
         yield Vehicle(
             v.trip.trip_id, v.trip.route_id, v.vehicle.id or e.id,
             int(v.timestamp), v.position.latitude, v.position.longitude,
+            v.stop_id, v.current_status == gtfs_realtime_pb2.VehiclePosition.STOPPED_AT,
         )
 
 

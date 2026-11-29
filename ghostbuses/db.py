@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS sightings (
     last_seen INTEGER NOT NULL, n INTEGER NOT NULL,
     route_id TEXT, vehicle_id TEXT,
     lat0 REAL, lon0 REAL, max_disp_m REAL NOT NULL DEFAULT 0,
+    -- observed unix times at the trip's three checkpoints (see punctuality.py)
+    obs_first INTEGER, obs_mid INTEGER, obs_last INTEGER,
     PRIMARY KEY (feed, trip_id, first_seen)
 ) WITHOUT ROWID;
 
@@ -24,10 +26,28 @@ CREATE TABLE IF NOT EXISTS scheduled (
     feed TEXT NOT NULL, service_date TEXT NOT NULL, trip_id TEXT NOT NULL,
     route_id TEXT, line TEXT, line_name TEXT, direction TEXT,
     start_ts INTEGER NOT NULL, end_ts INTEGER NOT NULL, feed_version TEXT,
+    -- checkpoints for punctuality: first stop (departs start_ts), a middle
+    -- stop (due mid_ts) and the last stop (due end_ts)
+    stop_first TEXT, stop_mid TEXT, mid_ts INTEGER, stop_last TEXT,
     PRIMARY KEY (feed, service_date, trip_id)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS scheduled_start ON scheduled (feed, start_ts);
+
+-- Each stretch during which a trip's vehicle reported the same target stop.
+-- Kept only in the collector's working database; never archived.
+CREATE TABLE IF NOT EXISTS visits (
+    feed TEXT NOT NULL, trip_id TEXT NOT NULL, first_seen INTEGER NOT NULL,
+    visit INTEGER NOT NULL, stop_id TEXT NOT NULL,
+    t_in INTEGER NOT NULL, t_out INTEGER NOT NULL, stopped_ts INTEGER,
+    PRIMARY KEY (feed, trip_id, first_seen, visit)
+) WITHOUT ROWID;
 """
+
+# Columns added after the first release, for databases created before them.
+MIGRATIONS = {
+    "sightings": ["obs_first INTEGER", "obs_mid INTEGER", "obs_last INTEGER"],
+    "scheduled": ["stop_first TEXT", "stop_mid TEXT", "mid_ts INTEGER", "stop_last TEXT"],
+}
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -35,4 +55,9 @@ def connect(path: str | Path) -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=60)
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    for table, cols in MIGRATIONS.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col in cols:
+            if col.split()[0] not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
     return con

@@ -9,6 +9,7 @@
   --bg: #f4f6f8; --surface: #ffffff; --ink: #141a22; --muted: #5a6573; --rule: #dde2e8;
   --ghost: #3d4fc4; --ghost-soft: #d9ddf5; --track: #e9edf1;
   --carris: #f6c800; --note-bg: #fff6cf; --note-ink: #4d3f00;
+  --gA: #bfe3d0; --gB: #d9ecc2; --gC: #f7e6a6; --gD: #f6c999; --gE: #efaaa0; --grade-ink: #1b1f24;
   --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --body: Inter, "Segoe UI", system-ui, sans-serif;
 }
@@ -58,7 +59,14 @@ th button { all: unset; cursor: pointer; } th button:hover { color: var(--ink); 
 th[aria-sort=ascending] button::after { content: " ↑"; }
 td.l, th.l { text-align: left; } td.name { white-space: normal; min-width: 12rem; color: var(--muted); font-size: .88rem; }
 td.line { font: 700 1rem var(--display); }
-td.rate { width: 34%; min-width: 9rem; }
+td.rate { width: 24%; min-width: 9rem; }
+.grade { display: inline-block; min-width: 1.7em; padding: .05em .3em; border-radius: 4px; text-align: center;
+  font: 700 .95rem var(--display); color: var(--grade-ink); background: var(--g); }
+.gA { --g: var(--gA); } .gB { --g: var(--gB); } .gC { --g: var(--gC); } .gD { --g: var(--gD); } .gE { --g: var(--gE); }
+.nograde { color: var(--muted); }
+.pt { border-top: 1px solid var(--rule); padding-top: .6rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
+.pt b { font: 700 1.3rem var(--display); font-variant-numeric: tabular-nums; }
+.pt small { flex-basis: 100%; color: var(--muted); font-size: .85rem; }
 .rate div { display: flex; align-items: center; gap: .6rem; }
 .rate .t { flex: 1; height: 8px; background: var(--track); border-radius: 0 4px 4px 0; }
 .rate .t i { display: block; height: 100%; background: var(--ghost); border-radius: 0 4px 4px 0; }
@@ -71,7 +79,7 @@ footer code { font-size: .85em; }
 <main>
   <header>
     <h1><span>Autocarros fantasma</span> em Lisboa</h1>
-    <p class="lede">Ghost buses: trips the timetable promised that never showed up in the operators' live vehicle feeds. Scheduled trips come from each operator's GTFS; observed trips from polling their live vehicle positions.</p>
+    <p class="lede">Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
     <p class="note" id="window"></p>
   </header>
   <div class="summary" id="summary"></div>
@@ -87,7 +95,8 @@ footer code { font-size: .85em; }
       <thead><tr>
         <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
         <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th>
-        <th><button data-k="stationary">Never moved</button></th><th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th>
+        <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th>
+        <th><button data-k="ontime">On time</button></th><th><button data-k="delay">Typical delay</button></th><th><button data-k="ontime">Grade</button></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
@@ -95,6 +104,7 @@ footer code { font-size: .85em; }
   </section>
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
+    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings: A 90% or more, B 80%, C 70%, D 60%, E below that. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
     <p>Method adapted from Chi Hack Night's Ghost Buses project. Data: Carris Metropolitana / TML and Carris open data.</p>
@@ -104,6 +114,7 @@ footer code { font-size: .85em; }
 const DATA = /*__DATA__*/null;
 const $ = s => document.querySelector(s);
 const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "–";
+const mins = s => (s >= 0 ? "+" : "−") + (Math.abs(s) / 60).toFixed(1) + " min";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
 const feeds = Object.entries(DATA.feeds);
@@ -125,7 +136,9 @@ $("#summary").innerHTML = feeds.map(([, f]) => {
     <div class="legend"><span style="--k:var(--track)"><b>${t.ran.toLocaleString()}</b> ran</span>
       <span style="--k:var(--ghost-soft)"><b>${t.stationary.toLocaleString()}</b> never moved</span>
       <span style="--k:var(--ghost)"><b>${t.ghost.toLocaleString()}</b> ghost</span></div>
-    <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div></div>`;
+    <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div>
+    <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? `<span class="grade g${t.grade}">${t.grade}</span>` : ""}
+      <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div></div>`;
 }).join("");
 
 $("#op").innerHTML = feeds.map(([k, f]) => `<option value="${esc(k)}">${esc(f.name)}</option>`).join("");
@@ -133,7 +146,8 @@ let sort = {k: "rate", dir: -1};
 function draw() {
   const min = Math.max(1, +$("#min").value || 1);
   const feed = DATA.feeds[$("#op").value];
-  const val = (l, k) => k === "rate" ? l.ghost / l.scheduled : l[k];
+  const val = (l, k) => k === "rate" ? l.ghost / l.scheduled : k === "ontime" ? (l.checkpoints ? l.ontime / l.checkpoints : -1)
+    : k === "delay" ? (l.median_delay_s ?? -1e9) : l[k];
   const lines = feed.lines.filter(l => !l.untracked && l.scheduled >= min).sort((a, b) => {
     const x = val(a, sort.k), y = val(b, sort.k);
     return (typeof x === "string" ? x.localeCompare(y, "pt", {numeric: true}) : x - y) * sort.dir || b.scheduled - a.scheduled;
@@ -141,9 +155,12 @@ function draw() {
   const top = Math.max(.1, ...lines.map(l => l.ghost / l.scheduled));
   $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} of ${l.scheduled} scheduled trips never appeared">
     <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
-    <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.stationary}</td>
-    <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td></tr>`).join("")
-    || `<tr><td colspan="6" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+    <td>${l.scheduled}</td><td>${l.ghost}</td>
+    <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td>
+    <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
+    <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
+    <td>${l.grade ? `<span class="grade g${l.grade}">${l.grade}</span>` : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
+    || `<tr><td colspan="8" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
   const un = feed.lines.filter(l => l.untracked);
   $("#untracked").hidden = !un.length;
   $("#untracked").textContent = `Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`;

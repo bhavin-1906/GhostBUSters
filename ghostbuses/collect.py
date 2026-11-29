@@ -18,6 +18,24 @@ def _dist_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 6371000 * math.hypot(x, y)
 
 
+def _record_stop(con: sqlite3.Connection, feed: str, v, first_seen: int) -> None:
+    key = (feed, v.trip_id, first_seen)
+    last = con.execute(
+        "SELECT visit, stop_id FROM visits WHERE feed=? AND trip_id=? AND first_seen=? "
+        "ORDER BY visit DESC LIMIT 1", key,
+    ).fetchone()
+    stopped = v.ts if v.stopped else None
+    if last and last[1] == v.stop_id:
+        con.execute(
+            "UPDATE visits SET t_out=?, stopped_ts=COALESCE(stopped_ts, ?) "
+            "WHERE feed=? AND trip_id=? AND first_seen=? AND visit=?",
+            (v.ts, stopped, *key, last[0]),
+        )
+    else:
+        con.execute("INSERT INTO visits VALUES (?,?,?,?,?,?,?,?)",
+                    (*key, (last[0] + 1) if last else 0, v.stop_id, v.ts, v.ts, stopped))
+
+
 def poll(con: sqlite3.Connection, feed: Feed) -> int:
     now = int(time.time())
     vehicles = [v for v in feed.vehicles() if now - v.ts <= STALE_S]
@@ -31,6 +49,7 @@ def poll(con: sqlite3.Connection, feed: Feed) -> int:
             if row and v.ts - row[1] <= NEW_RUN_GAP_S:
                 if v.ts <= row[1]:
                     continue  # same report as last poll
+                first_seen = row[0]
                 disp = max(row[4], _dist_m(row[2], row[3], v.lat, v.lon))
                 con.execute(
                     "UPDATE sightings SET last_seen=?, n=n+1, max_disp_m=? "
@@ -44,6 +63,9 @@ def poll(con: sqlite3.Connection, feed: Feed) -> int:
                     "VALUES (?,?,?,?,1,?,?,?,?)",
                     (feed.key, v.trip_id, v.ts, v.ts, v.route_id, v.vehicle_id, v.lat, v.lon),
                 )
+                first_seen = v.ts
+            if v.stop_id:
+                _record_stop(con, feed.key, v, first_seen)
         # An empty response is treated as a failed poll, not as "no buses running".
         if vehicles:
             con.execute("INSERT OR REPLACE INTO polls VALUES (?,?,?)", (feed.key, now, len(vehicles)))
