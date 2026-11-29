@@ -66,6 +66,7 @@ a { color: var(--ghost); }
 .grade { display: inline-block; min-width: 1.7em; padding: .05em .3em; border-radius: 4px; text-align: center;
   font: 700 .95rem var(--display); color: var(--grade-ink); background: var(--g); }
 .g4 { --g: var(--gA); } .g3 { --g: var(--gB); } .g2 { --g: var(--gC); } .g1 { --g: var(--gE); }
+.grade.prov { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--g); }
 .grade small { font: 400 .72em var(--body); opacity: .75; }
 .nograde { color: var(--muted); }
 .pt { border-top: 1px solid var(--rule); padding-top: .6rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .5rem; }
@@ -111,6 +112,7 @@ footer code { font-size: .85em; }
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
+    <p class="lede">* Provisional grade, based on fewer than 20 stop timings.</p>
     <p class="lede" id="untracked" hidden></p>
   </section>
   <section>
@@ -136,7 +138,7 @@ footer code { font-size: .85em; }
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
     <p><b>Didn't finish.</b> The bus appeared and moved, but dropped out of the live feed without ever being seen on the final third of the trip's stops. This is the bus that starts its trip and then turns back, is diverted or is taken out of service before reaching the end.</p>
-    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
+    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Every line with at least one timing gets a grade; with fewer than 20 timings it is provisional, shown outlined with an asterisk, and can still move a lot. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> Carris trams, funiculars and the Santa Justa lift are left out entirely; this report is about buses. Beyond that, if no trip on a line was ever seen moving, the line has no usable live data. Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
     <p><b>Kilometres.</b> Each trip's length is measured along its route in the timetable. "Route km" is the length of one trip on the line, averaged over its variants and both directions. "Km scheduled" adds up the checked trips on a line; "km not run" adds up those that were ghosts, never moved or didn't finish. A trip that didn't finish counts in full, although part of it was run.</p>
@@ -152,7 +154,7 @@ const $ = s => document.querySelector(s);
 const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "–";
 const mins = s => { const a = Math.abs(Math.round(s)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")} ${s < 0 ? "early" : "late"}`; };
 // Portuguese bands: 18-20 muito bom, 14-17 bom, 10-13 suficiente, below 10 negativa
-const gradeChip = g => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 10 ? 2 : 1}" title="${g} valores em 20">${g}<small>/20</small></span>`;
+const gradeChip = (g, o) => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 10 ? 2 : 1}${o && o.provisional ? " prov" : ""}" title="${g} valores em 20${o && o.provisional ? `, provisional: only ${o.checkpoints} stop timings so far` : ""}">${g}<small>/20</small>${o && o.provisional ? "*" : ""}</span>`;
 const km = v => Math.round(v).toLocaleString();
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -182,7 +184,7 @@ $("#summary").innerHTML = feeds.map(([, f]) => {
     <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked${t.km ? `, ${km(t.km)} km of route` : ""}</div>
     ${t.km ? `<div class="pt"><b>${km(t.km_lost)} km</b> not run
       <small>${pct(t.km_lost, t.km)} of the ${km(t.km)} km these trips were scheduled to cover</small></div>` : ""}
-    <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? gradeChip(t.grade) : ""}
+    <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? gradeChip(t.grade, t) : ""}
       <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div>
     ${f.riders && f.riders.expected ? `<div class="pt"><b>${f.riders.affected.toLocaleString()}</b> riders affected, estimated
       <small>${pct(f.riders.affected, f.riders.expected)} of the riders these trips would normally carry</small></div>` : ""}
@@ -212,11 +214,11 @@ function draw() {
     <td>${l.official ? pct(l.official.total - l.official.passed, l.official.total) : "–"}</td>
     <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
-    <td>${l.grade ? gradeChip(l.grade) : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
+    <td>${l.grade ? gradeChip(l.grade, l) : `<span class="nograde" title="No bus on this line has been timed at a stop yet">–</span>`}</td></tr>`).join("")
     || `<tr><td colspan="14" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
   $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
     ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
-       <td>${d.grade ? gradeChip(d.grade) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
+       <td>${d.grade ? gradeChip(d.grade, d) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
        <td>${pct(d.ghost, d.scheduled)}</td><td>${d.scheduled.toLocaleString()}</td>`
     : `<td class="l nograde" colspan="5">No data yet</td>`) + `</tr>`).join("");
   const un = feed.lines.filter(l => l.untracked);

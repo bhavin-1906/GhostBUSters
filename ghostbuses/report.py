@@ -52,6 +52,7 @@ def _blank() -> dict:
 def _finish(bucket: dict, delays: list[int] | None = None) -> None:
     bucket["km"], bucket["km_lost"] = round(bucket["km"], 1), round(bucket["km_lost"], 1)
     bucket["grade"] = punctuality.grade(bucket["ontime"], bucket["checkpoints"])
+    bucket["provisional"] = bucket["checkpoints"] < punctuality.FIRM_CHECKPOINTS
     if delays:
         bucket["median_delay_s"] = sorted(delays)[len(delays) // 2]
 

@@ -25,7 +25,7 @@ SETTLE_S = 120     # a visit still open this close to the end of collection is n
 EARLY_S, LATE_S = -60, 300          # on time: up to 1 min early, up to 5 min late
 PLAUSIBLE = (-30 * 60, 90 * 60)     # anything outside is a mismatch, not a delay
 PASS_SHARE = 0.70                   # on-time share that earns a 10
-MIN_CHECKPOINTS = 20                # below this a line gets no grade
+FIRM_CHECKPOINTS = 20               # below this a grade is shown but marked provisional
 
 
 def classify(delay_s: int) -> str | None:
@@ -40,7 +40,7 @@ def grade(ontime: int, n: int) -> int | None:
     PASS_SHARE of timings on time earns the pass mark of 10; every timing on time earns 20.
     The scale is linear below the pass mark and linear above it.
     """
-    if n < MIN_CHECKPOINTS:
+    if n < 1:
         return None
     share = ontime / n
     if share < PASS_SHARE:

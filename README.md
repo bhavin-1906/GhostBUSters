@@ -90,7 +90,8 @@ reaching a middle stop, reaching its last stop.
 - **On time**: 1 minute early to 5 minutes late (the usual transit standard).
 - **Grade** per line = share of on-time timings as a mark from 1 to 20, like
   Portuguese school exams: 20 is every timing on time, 70% on time earns the
-  pass mark of 10 (linear on each side). No grade under 20 timings.
+  pass mark of 10 (linear on each side). Every line with a timing gets a
+  grade; under 20 timings it is marked provisional.
 - The report also breaks punctuality and ghost rate down by day of the week.
 - A stop is only timed if the collector watched the bus reach it.
 - The two feeds mean different things by a vehicle's stop: Carris
