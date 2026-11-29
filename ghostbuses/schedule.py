@@ -125,3 +125,18 @@ def run(con: sqlite3.Connection, feeds: list[str], dates: list[str] | None) -> N
     for key in feeds:
         for date, n in snapshot(con, FEEDS[key], dates).items():
             print(f"{key} {date}: {n} scheduled trips", flush=True)
+        try:  # the operator only keeps about two weeks, so save it while it is there
+            rows = FEEDS[key].official()
+        except Exception as e:
+            print(f"{key}: operator's own figures unavailable ({e!r})", flush=True)
+            continue
+        if rows:
+            agg: dict[tuple[str, str], list[int]] = {}
+            for date, line, total, passed in rows:  # a line can span several operating areas
+                t = agg.setdefault((date, line), [0, 0])
+                t[0] += total
+                t[1] += passed
+            with con:
+                con.executemany("INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)",
+                                [(key, d, l, t, p) for (d, l), (t, p) in agg.items()])
+            print(f"{key}: operator's own figures for {len({d for d, _ in agg})} days", flush=True)

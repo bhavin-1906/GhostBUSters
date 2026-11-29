@@ -143,8 +143,35 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     for b in (*hours.values(), *days.values()):
         _finish(b)
 
+    # The operator's own count, for the same days we have checked trips on.
+    official = None
+    ours = sorted(days)
+    if ours:
+        marks = ",".join("?" * len(ours))
+        tot = [0, 0]
+        covered = set()
+        for line, date, total, passed in con.execute(
+            f"SELECT line, service_date, total, passed FROM official "
+            f"WHERE feed=? AND service_date IN ({marks})", (feed, *ours)):
+            covered.add(date)
+            tot[0] += total
+            tot[1] += passed
+            if line in lines:
+                o = lines[line].setdefault("official", {"total": 0, "passed": 0})
+                o["total"] += total
+                o["passed"] += passed
+        if covered:
+            official = {"total": tot[0], "passed": tot[1], "from": min(covered), "to": max(covered)}
+    if official is None:  # their figures lag a day or two: show their latest day instead
+        row = con.execute(
+            "SELECT service_date, sum(total), sum(passed) FROM official WHERE feed=? "
+            "GROUP BY service_date ORDER BY service_date DESC LIMIT 1", (feed,)).fetchone()
+        if row:
+            official = {"total": row[1], "passed": row[2], "from": row[0], "to": row[0], "other_days": True}
+
     return {
         "name": FEEDS[feed].name,
+        "official": official,
         "polls": len(polls),
         "covered": [{"from": a, "to": b} for a, b in segs],
         "not_evaluable": not_evaluable,

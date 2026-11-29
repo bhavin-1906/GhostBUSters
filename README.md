@@ -92,6 +92,19 @@ reaching a middle stop, reaching its last stop.
 On very frequent lines riders care about even gaps between buses more than the
 timetable; this grade does not measure that.
 
+## The operator's own count
+
+Carris Metropolitana publishes, per line and day, how many trips were
+scheduled and how many it counts as run (`/v2/metrics/service/all`, about two
+weeks of history). The timetable workflow archives it, and the report shows its
+"not run" share beside ours for the same days as an independent check.
+
+## Data licence
+
+Carris Metropolitana / TML data is published under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); credit TML when
+reusing anything derived from it. The report page carries the credit.
+
 ## Limits
 
 - A bus with a dead tracker, or one run under a different trip ID, looks like a

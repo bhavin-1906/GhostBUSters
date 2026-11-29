@@ -7,6 +7,7 @@ a file is only ever written by one run, so pushes never conflict.
     runs/YYYYMMDD/<run>.polls.csv.gz        feed, ts, n_vehicles
     runs/YYYYMMDD/<run>.sightings.csv.gz    one row per trip_id seen by that run
     schedule/YYYYMMDD/<feed>.csv.gz         timetable snapshot for that service date
+    official/YYYYMMDD/<feed>.csv.gz         the operator's own run/scheduled count per line
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ SIGHT_COLS = ("feed, trip_id, first_seen, last_seen, n, route_id, vehicle_id, la
               "obs_first, obs_mid, obs_last, finished")
 SCHED_COLS = ("feed, service_date, trip_id, route_id, line, line_name, direction, "
               "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last, stops_end")
+OFFICIAL_COLS = "feed, service_date, line, total, passed"
 N_SIGHT, N_SCHED = 14, 15
 
 
@@ -84,6 +86,12 @@ def export(con: sqlite3.Connection, archive: str, run_id: str) -> None:
         print(f"exported schedule {feed} {date}: {n} trips")
 
 
+    for feed, date in con.execute("SELECT DISTINCT feed, service_date FROM official").fetchall():
+        _write(root / "official" / date / f"{feed}.csv.gz", OFFICIAL_COLS, con.execute(
+            f"SELECT {OFFICIAL_COLS} FROM official WHERE feed=? AND service_date=? ORDER BY line",
+            (feed, date)))
+
+
 def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
     """Load the archive into an (empty) database, stitching overlapping runs together."""
     root = Path(archive)
@@ -125,5 +133,10 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
             for f in sorted(d.glob("*.csv.gz")):
                 con.executemany(
                     "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
+    with con:
+        if (root / "official").is_dir():
+            for d in days("official"):
+                for f in sorted(d.glob("*.csv.gz")):
+                    con.executemany("INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)", _read(f))
     c = lambda t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
     print(f"built: {c('polls')} polls, {c('sightings')} sightings, {c('scheduled')} scheduled trips")

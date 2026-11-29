@@ -106,7 +106,7 @@ footer code { font-size: .85em; }
       <thead><tr>
         <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
         <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th><th><button data-k="unfinished">Didn't finish</button></th>
-        <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th>
+        <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th><th><button data-k="official" title="Share of trips the operator itself counts as not run, on the same days">Operator says</button></th>
         <th><button data-k="ontime">On time</button></th><th><button data-k="delay">Typical delay</button></th><th><button data-k="ontime">Grade</button></th>
       </tr></thead>
       <tbody id="rows"></tbody>
@@ -131,7 +131,8 @@ footer code { font-size: .85em; }
     <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
-    <p>Method adapted from Chi Hack Night's Ghost Buses project. Data: Carris Metropolitana / TML and Carris open data.</p>
+    <p><b>Operator says.</b> Carris Metropolitana publishes its own daily count of scheduled trips and trips it considers run, per line. Where it covers the same days, its "not run" share is shown next to ours as an independent check. It arrives a day or two late, and Carris publishes nothing comparable.</p>
+    <p>Method adapted from Chi Hack Night's Ghost Buses project. Carris Metropolitana data: TML – Transportes Metropolitanos de Lisboa, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed and summarised here. Carris data: Carris open data.</p>
   </footer>
 </main>
 <script>
@@ -144,6 +145,8 @@ const gradeChip = g => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 1
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const dayFmt = new Intl.DateTimeFormat("en-GB", {weekday: "short", day: "numeric", month: "short"});
+const dayLabel = d => dayFmt.format(new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)));
 const feeds = Object.entries(DATA.feeds);
 
 const spans = feeds.flatMap(([, f]) => f.covered);
@@ -166,7 +169,9 @@ $("#summary").innerHTML = feeds.map(([, f]) => {
       <span style="--k:var(--ghost)"><b>${t.ghost.toLocaleString()}</b> ghost</span></div>
     <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div>
     <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? gradeChip(t.grade) : ""}
-      <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div></div>`;
+      <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div>
+    ${f.official ? `<div class="pt"><b>${pct(f.official.total - f.official.passed, f.official.total)}</b> not run, by the operator's own count
+      <small>${(f.official.total - f.official.passed).toLocaleString()} of ${f.official.total.toLocaleString()} trips, ${f.official.from === f.official.to ? dayLabel(f.official.from) : dayLabel(f.official.from) + " to " + dayLabel(f.official.to)}${f.official.other_days ? ". Their figures for our days are not out yet" : ""}</small></div>` : ""}</div>`;
 }).join("");
 
 $("#op").innerHTML = feeds.map(([k, f]) => `<option value="${esc(k)}">${esc(f.name)}</option>`).join("");
@@ -175,6 +180,7 @@ function draw() {
   const min = Math.max(1, +$("#min").value || 1);
   const feed = DATA.feeds[$("#op").value];
   const val = (l, k) => k === "rate" ? l.ghost / l.scheduled : k === "ontime" ? (l.checkpoints ? l.ontime / l.checkpoints : -1)
+    : k === "official" ? (l.official ? 1 - l.official.passed / l.official.total : -1)
     : k === "delay" ? (l.median_delay_s ?? -1e9) : l[k];
   const lines = feed.lines.filter(l => !l.untracked && l.scheduled >= min).sort((a, b) => {
     const x = val(a, sort.k), y = val(b, sort.k);
@@ -185,10 +191,11 @@ function draw() {
     <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
     <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.unfinished}</td>
     <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td>
+    <td>${l.official ? pct(l.official.total - l.official.passed, l.official.total) : "–"}</td>
     <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
     <td>${l.grade ? gradeChip(l.grade) : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
-    || `<tr><td colspan="9" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+    || `<tr><td colspan="10" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
   $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
     ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
        <td>${d.grade ? gradeChip(d.grade) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
@@ -208,8 +215,6 @@ document.querySelectorAll("th button").forEach(b => b.addEventListener("click", 
   draw();
 }));
 const hm = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit"});
-const dayFmt = new Intl.DateTimeFormat("en-GB", {weekday: "short", day: "numeric", month: "short"});
-const dayLabel = d => dayFmt.format(new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)));
 function drawDays() {
   const days = [...new Set(DATA.feeds[$("#op").value].ghost_trips.map(g => g[0]))].sort().reverse();
   $("#day").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join("") || `<option value="">–</option>`;

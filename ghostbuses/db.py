@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS scheduled (
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS scheduled_start ON scheduled (feed, start_ts);
 
+-- The operator's own daily count per line (Carris Metropolitana publishes one).
+CREATE TABLE IF NOT EXISTS official (
+    feed TEXT NOT NULL, service_date TEXT NOT NULL, line TEXT NOT NULL,
+    total INTEGER NOT NULL, passed INTEGER NOT NULL,
+    PRIMARY KEY (feed, service_date, line)
+) WITHOUT ROWID;
+
 -- Each stretch during which a trip's vehicle reported the same target stop.
 -- Kept only in the collector's working database; never archived.
 CREATE TABLE IF NOT EXISTS visits (

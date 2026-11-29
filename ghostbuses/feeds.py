@@ -72,6 +72,16 @@ class Feed:
     # What a vehicle's stop_id means, measured against stop coordinates: the stop
     # ahead of it (True) or the stop it has just passed (False).
     stop_is_next: bool = True
+    # The operator's own published count of scheduled vs. run trips per line and day.
+    official_url: str = ""
+
+    def official(self) -> list[tuple[str, str, int, int]]:
+        """(service_date, line, scheduled trips, trips the operator counts as run)."""
+        if not self.official_url:
+            return []
+        return [(str(r["operational_date"]), r["route_short_name"],
+                 int(r["total_trip_count"]), int(r["pass_trip_count"]))
+                for r in json.loads(http_get(self.official_url))["data"]]
 
     def vehicles(self) -> list[Vehicle]:
         return list(self.fetch(self.vehicles_url))
@@ -85,6 +95,7 @@ FEEDS: dict[str, Feed] = {
             "https://api.carrismetropolitana.pt/v2/gtfs",
             "https://api.carrismetropolitana.pt/v2/vehicles",
             _carris_metropolitana,
+            official_url="https://api.carrismetropolitana.pt/v2/metrics/service/all",
         ),
         Feed(
             "carris", "Carris",
