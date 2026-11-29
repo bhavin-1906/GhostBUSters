@@ -76,8 +76,13 @@ reaching a middle stop, reaching its last stop.
 
 - **On time**: 1 minute early to 5 minutes late (the usual transit standard).
 - **Grade** per line = share of on-time timings as a mark from 1 to 20, like
-  Portuguese school exams: 20 is every timing on time, 10 (half on time) is
-  the pass mark. No grade under 20 timings.
+  Portuguese school exams: 20 is every timing on time, 70% on time earns the
+  pass mark of 10 (linear on each side). No grade under 20 timings.
+- The report also breaks punctuality and ghost rate down by day of the week.
+- A stop is only timed if the collector watched the bus approach it. Arrival
+  at the last stop is timed only when the feed reports the bus stopped there
+  (Carris Metropolitana does, Carris does not), because a finished bus can
+  keep its trip for a whole layover.
 - Thresholds live at the top of `ghostbuses/punctuality.py`.
 
 On very frequent lines riders care about even gaps between buses more than the

@@ -96,19 +96,26 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         ln["untracked"] = ln["ran"] == 0
     totals, hours, days = _blank(), defaultdict(_blank), defaultdict(_blank)
     all_delays: list[int] = []
+    weekdays = [_blank() for _ in range(7)]  # Monday first, by service date
+    weekday_delays: list[list[int]] = [[] for _ in range(7)]
     for line, hour, date, status, delays in trips:
         tracked = not lines[line]["untracked"]
-        for bucket in (lines[line], *((totals, hours[hour], days[date]) if tracked else ())):
+        dow = datetime.strptime(date, "%Y%m%d").weekday()
+        for bucket in (lines[line], *((totals, hours[hour], days[date], weekdays[dow]) if tracked else ())):
             if bucket is not lines[line]:
                 bucket["scheduled"] += 1
                 bucket[status] += 1
             for d in delays:
                 bucket["checkpoints"] += 1
                 bucket[punctuality.classify(d)] += 1
-        all_delays += delays if tracked else []
+        if tracked:
+            all_delays += delays
+            weekday_delays[dow] += delays
     for ln in lines.values():
         _finish(ln, line_delays[ln["line"]])
     _finish(totals, all_delays)
+    for b, d in zip(weekdays, weekday_delays):
+        _finish(b, d)
     for b in (*hours.values(), *days.values()):
         _finish(b)
 
@@ -120,6 +127,7 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         "totals": totals,
         "lines": sorted(lines.values(), key=lambda l: l["line"]),
         "hours": [{"hour": h, **v} for h, v in sorted(hours.items())],
+        "weekdays": [{"weekday": i, **v} for i, v in enumerate(weekdays)],
         "days": [{"date": d, **v} for d, v in sorted(days.items())],
     }
 

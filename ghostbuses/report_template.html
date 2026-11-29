@@ -60,6 +60,7 @@ th[aria-sort=ascending] button::after { content: " ↑"; }
 td.l, th.l { text-align: left; } td.name { white-space: normal; min-width: 12rem; color: var(--muted); font-size: .88rem; }
 td.line { font: 700 1rem var(--display); }
 td.rate { width: 24%; min-width: 9rem; }
+td.day { font-weight: 600; }
 .grade { display: inline-block; min-width: 1.7em; padding: .05em .3em; border-radius: 4px; text-align: center;
   font: 700 .95rem var(--display); color: var(--grade-ink); background: var(--g); }
 .g4 { --g: var(--gA); } .g3 { --g: var(--gB); } .g2 { --g: var(--gC); } .g1 { --g: var(--gE); }
@@ -86,11 +87,18 @@ footer code { font-size: .85em; }
   <div class="summary" id="summary"></div>
   <section>
     <div class="bar-row">
+      <h2>By day of the week</h2>
+      <div class="controls"><label for="op">Operator <select id="op"></select></label></div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th class="l">Day</th><th class="l">On time</th><th>Grade</th><th>Typical delay</th><th>Ghost rate</th><th>Trips checked</th></tr></thead>
+      <tbody id="dow"></tbody>
+    </table></div>
+  </section>
+  <section>
+    <div class="bar-row">
       <h2>By line</h2>
-      <div class="controls">
-        <label for="op">Operator <select id="op"></select></label>
-        <label for="min">Min. trips <input id="min" type="number" min="1" value="5"></label>
-      </div>
+      <div class="controls"><label for="min">Min. trips <input id="min" type="number" min="1" value="5"></label></div>
     </div>
     <div class="scroll"><table>
       <thead><tr>
@@ -105,7 +113,7 @@ footer code { font-size: .85em; }
   </section>
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
-    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 10 (half on time) is the pass mark, and anything below 10 is a <i>negativa</i>. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
+    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Arrival at the last stop is timed only where the live feed reports the bus as stopped (Carris Metropolitana). Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
     <p>Method adapted from Chi Hack Night's Ghost Buses project. Data: Carris Metropolitana / TML and Carris open data.</p>
@@ -115,9 +123,10 @@ footer code { font-size: .85em; }
 const DATA = /*__DATA__*/null;
 const $ = s => document.querySelector(s);
 const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "–";
-const mins = s => (s >= 0 ? "+" : "−") + (Math.abs(s) / 60).toFixed(1) + " min";
+const mins = s => { const a = Math.abs(Math.round(s)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")} ${s < 0 ? "early" : "late"}`; };
 // Portuguese bands: 18-20 muito bom, 14-17 bom, 10-13 suficiente, below 10 negativa
 const gradeChip = g => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 10 ? 2 : 1}" title="${g} valores em 20">${g}<small>/20</small></span>`;
+const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
 const feeds = Object.entries(DATA.feeds);
@@ -164,10 +173,16 @@ function draw() {
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
     <td>${l.grade ? gradeChip(l.grade) : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
     || `<tr><td colspan="8" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+  $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
+    ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
+       <td>${d.grade ? gradeChip(d.grade) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
+       <td>${pct(d.ghost, d.scheduled)}</td><td>${d.scheduled.toLocaleString()}</td>`
+    : `<td class="l nograde" colspan="5">No data yet</td>`) + `</tr>`).join("");
   const un = feed.lines.filter(l => l.untracked);
   $("#untracked").hidden = !un.length;
   $("#untracked").textContent = `Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`;
   document.querySelectorAll("th").forEach(th => {
+    if (!th.querySelector("button")) return;
     const b = th.querySelector("button");
     if (b && b.dataset.k === sort.k) th.setAttribute("aria-sort", sort.dir < 0 ? "descending" : "ascending"); else th.removeAttribute("aria-sort");
   });

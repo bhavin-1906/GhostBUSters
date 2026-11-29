@@ -14,6 +14,7 @@ SETTLE_S = 120     # a visit still open this close to the end of collection is n
 
 EARLY_S, LATE_S = -60, 300          # on time: up to 1 min early, up to 5 min late
 PLAUSIBLE = (-30 * 60, 90 * 60)     # anything outside is a mismatch, not a delay
+PASS_SHARE = 0.70                   # on-time share that earns a 10
 MIN_CHECKPOINTS = 20                # below this a line gets no grade
 
 
@@ -26,11 +27,17 @@ def classify(delay_s: int) -> str | None:
 def grade(ontime: int, n: int) -> int | None:
     """Mark out of 20, as in Portuguese school exams: the on-time share scaled to 1-20.
 
-    10 (half of timings on time) is the pass mark; 20 means every timing was on time.
+    PASS_SHARE of timings on time earns the pass mark of 10; every timing on time earns 20.
+    The scale is linear below the pass mark and linear above it.
     """
     if n < MIN_CHECKPOINTS:
         return None
-    return max(1, round(20 * ontime / n))
+    share = ontime / n
+    if share < PASS_SHARE:
+        return max(1, min(9, round(10 * share / PASS_SHARE)))  # never rounds up to a pass
+    else:
+        mark = 10 + 10 * (share - PASS_SHARE) / (1 - PASS_SHARE)
+    return max(1, round(mark))
 
 
 def fill_observations(con: sqlite3.Connection,
@@ -52,25 +59,31 @@ def fill_observations(con: sqlite3.Connection,
         first, mid, last = cp
         horizon = end.get(feed, 0) - SETTLE_S
 
-        def reached(i: int) -> int | None:
+        def reached(i: int, by_target_change: bool) -> int | None:
+            # Visit 0 is whatever the vehicle was doing when we first saw it (it may
+            # have been parked at this stop for a long time), so it cannot be timed.
+            if i == 0:
+                return None
             stop, t_out, stopped = vs[i]
             if stopped:
                 return stopped
             closed = i < len(vs) - 1 or t_out < horizon
-            return t_out + HALF_POLL_S if closed else None
+            return t_out + HALF_POLL_S if by_target_change and closed else None
 
         obs_first = obs_mid = obs_last = None
         # Departure: we must have watched the vehicle sit at the first stop and then leave it.
         if vs[0][0] == first and len(vs) > 1:
             obs_first = vs[0][1] + HALF_POLL_S
-        for i in range(len(vs)):
+        for i in range(1, len(vs)):
             if vs[i][0] == mid:
-                obs_mid = reached(i)
+                obs_mid = reached(i, True)
                 break
-        if len(vs) > 1 and vs[-1][0] == last:
-            obs_last = reached(len(vs) - 1)
-        if obs_first or obs_mid or obs_last:
-            updates.append((obs_first, obs_mid, obs_last, feed, trip, fs))
+        # Arrival at the last stop only counts when the feed reports the vehicle
+        # stopped there: a finished vehicle can keep its trip and target for a
+        # whole layover, so "target stopped changing" would read as very late.
+        if vs[-1][0] == last:
+            obs_last = reached(len(vs) - 1, False)
+        updates.append((obs_first, obs_mid, obs_last, feed, trip, fs))
     with con:
         con.executemany(
             "UPDATE sightings SET obs_first=?, obs_mid=?, obs_last=? "

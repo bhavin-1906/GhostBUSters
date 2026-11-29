@@ -86,7 +86,12 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
                 if t["service_id"] not in services[date] or tid not in stops:
                     continue
                 seq = stops[tid]
-                first, mid, last = seq[0], seq[len(seq) // 2], seq[-1]
+                first, last = seq[0], seq[-1]
+                # Middle checkpoint: the stop nearest the middle that the trip serves
+                # only once, so a sighting there cannot be confused with another pass.
+                once = {sid for sid in (x[1] for x in seq) if sum(y[1] == sid for y in seq) == 1}
+                inner = [x for x in seq[1:-1] if x[1] in once] or [seq[len(seq) // 2]]
+                mid = min(inner, key=lambda x: abs(seq.index(x) - len(seq) // 2))
                 route = routes.get(t["route_id"], {})
                 rows.append((
                     feed.key, date, tid, t["route_id"],
