@@ -5,7 +5,9 @@ trip_id values match the schedule's trips.txt.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import urllib.request
 from dataclasses import dataclass
 from typing import Callable, Iterator, NamedTuple
@@ -75,6 +77,34 @@ class Feed:
     # The operator's own published count of scheduled vs. run trips per line and day.
     official_url: str = ""
 
+    alerts_url: str = ""   # service alerts, GTFS-RT style JSON
+    demand_url: str = ""   # passengers (ticket validations) per line per day
+
+    def alerts(self) -> list[tuple]:
+        """(id, start, end, cause, effect, header, lines) for each published alert."""
+        if not self.alerts_url:
+            return []
+        out = []
+        for a in json.loads(http_get(self.alerts_url)):
+            text = lambda k: next((t["text"] for t in (a.get(k) or {}).get("translation", [])), "")
+            # route_id looks like "[LA77N]1528_0"; the public line number is 1528
+            lines = sorted({m.group(1) for e in a.get("informed_entity", [])
+                            if (m := re.search(r"([^\]\[]+?)_\d+$", e.get("route_id") or ""))})
+            for p in a.get("active_period") or [{}]:
+                key = f"{text('header_text')}|{p.get('start')}|{' '.join(lines)}"
+                out.append((hashlib.sha1(key.encode()).hexdigest()[:12], p.get("start"), p.get("end"),
+                            a.get("cause", ""), a.get("effect", ""), text("header_text"), " ".join(lines)))
+        return out
+
+    def demand(self, days: int = 35) -> list[tuple[str, str, int]]:
+        """(service_date, line, passengers) for the most recent days."""
+        if not self.demand_url:
+            return []
+        items = json.loads(http_get(self.demand_url, timeout=600))
+        recent = set(sorted({day for item in items for day in item["data"]})[-days:])
+        return [(day.replace("-", ""), item["properties"]["line_id"], int(item["data"][day]["qty"] or 0))
+                for item in items for day in item["data"] if day in recent]
+
     def official(self) -> list[tuple[str, str, int, int]]:
         """(service_date, line, scheduled trips, trips the operator counts as run)."""
         if not self.official_url:
@@ -96,6 +126,8 @@ FEEDS: dict[str, Feed] = {
             "https://api.carrismetropolitana.pt/v2/vehicles",
             _carris_metropolitana,
             official_url="https://api.carrismetropolitana.pt/v2/metrics/service/all",
+            alerts_url="https://api.carrismetropolitana.pt/v2/alerts",
+            demand_url="https://api.carrismetropolitana.pt/v2/metrics/demand/by_line",
         ),
         Feed(
             "carris", "Carris",

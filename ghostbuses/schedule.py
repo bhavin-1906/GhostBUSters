@@ -140,3 +140,13 @@ def run(con: sqlite3.Connection, feeds: list[str], dates: list[str] | None) -> N
                 con.executemany("INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)",
                                 [(key, d, l, t, p) for (d, l), (t, p) in agg.items()])
             print(f"{key}: operator's own figures for {len({d for d, _ in agg})} days", flush=True)
+        try:
+            demand = FEEDS[key].demand()
+        except Exception as e:
+            print(f"{key}: passenger numbers unavailable ({e!r})", flush=True)
+            continue
+        if demand:
+            with con:
+                con.executemany("INSERT OR REPLACE INTO demand VALUES (?,?,?,?)",
+                                [(key, d, l, q) for d, l, q in demand])
+            print(f"{key}: passenger numbers for {len({d for d, _, _ in demand})} days", flush=True)

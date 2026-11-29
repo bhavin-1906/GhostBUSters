@@ -45,6 +45,19 @@ CREATE TABLE IF NOT EXISTS official (
     PRIMARY KEY (feed, service_date, line)
 ) WITHOUT ROWID;
 
+-- Service alerts the operator published, and when we saw them.
+CREATE TABLE IF NOT EXISTS alerts (
+    feed TEXT NOT NULL, id TEXT NOT NULL, first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL,
+    start_ts INTEGER, end_ts INTEGER, cause TEXT, effect TEXT, header TEXT, lines TEXT,
+    PRIMARY KEY (feed, id)
+) WITHOUT ROWID;
+
+-- Passengers (ticket validations) per line per day, as published by the operator.
+CREATE TABLE IF NOT EXISTS demand (
+    feed TEXT NOT NULL, service_date TEXT NOT NULL, line TEXT NOT NULL, qty INTEGER NOT NULL,
+    PRIMARY KEY (feed, service_date, line)
+) WITHOUT ROWID;
+
 -- Each stretch during which a trip's vehicle reported the same target stop.
 -- Kept only in the collector's working database; never archived.
 CREATE TABLE IF NOT EXISTS visits (

@@ -72,11 +72,32 @@ def poll(con: sqlite3.Connection, feed: Feed) -> int:
     return len(vehicles)
 
 
+ALERTS_EVERY_S = 900
+
+
+def poll_alerts(con: sqlite3.Connection, feed: Feed) -> None:
+    now = int(time.time())
+    with con:
+        for aid, start, end, cause, effect, header, lines in feed.alerts():
+            con.execute(
+                "INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT (feed, id) DO UPDATE SET last_seen=excluded.last_seen, end_ts=excluded.end_ts",
+                (feed.key, aid, now, now, start, end, cause, effect, header, lines))
+
+
 def run(con: sqlite3.Connection, feeds: list[str], loop_s: int | None,
         duration_s: int | None = None) -> None:
     deadline = time.time() + duration_s if duration_s else None
+    alerts_at = 0.0
     while True:
         t0 = time.time()
+        if t0 - alerts_at >= ALERTS_EVERY_S:
+            alerts_at = t0
+            for key in feeds:
+                try:
+                    poll_alerts(con, FEEDS[key])
+                except Exception as e:
+                    print(f"{time.strftime('%F %T')} {key}: alerts FAILED {e!r}", file=sys.stderr, flush=True)
         for key in feeds:
             try:
                 n = poll(con, FEEDS[key])

@@ -105,7 +105,7 @@ footer code { font-size: .85em; }
     <div class="scroll"><table>
       <thead><tr>
         <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
-        <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th><th><button data-k="unfinished">Didn't finish</button></th>
+        <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th><th><button data-k="unfinished">Didn't finish</button></th><th><button data-k="riders_affected" title="Failed trips times the riders this line usually carries per trip">Riders affected</button></th>
         <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th><th><button data-k="official" title="Share of trips the operator itself counts as not run, on the same days">Operator says</button></th>
         <th><button data-k="ontime">On time</button></th><th><button data-k="delay">Typical delay</button></th><th><button data-k="ontime">Grade</button></th>
       </tr></thead>
@@ -120,10 +120,18 @@ footer code { font-size: .85em; }
     </div>
     <p class="lede" id="ghost-count"></p>
     <div class="scroll"><table>
-      <thead><tr><th class="l">Scheduled</th><th class="l">Outcome</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Trip ID</th></tr></thead>
+      <thead><tr><th class="l">Scheduled</th><th class="l">Outcome</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Service alert</th><th class="l">Trip ID</th></tr></thead>
       <tbody id="ghosts"></tbody>
     </table></div>
     <p class="lede">The page lists the latest 7 days. Every such trip in the report period is in <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
+  </section>
+  <section>
+    <div class="bar-row"><h2>Service alerts</h2></div>
+    <p class="lede" id="alert-count"></p>
+    <div class="scroll"><table>
+      <thead><tr><th class="l">Active</th><th class="l">Effect</th><th class="l">Cause</th><th class="l">Lines</th><th class="l">Notice</th></tr></thead>
+      <tbody id="alerts"></tbody>
+    </table></div>
   </section>
   <footer>
     <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
@@ -131,6 +139,8 @@ footer code { font-size: .85em; }
     <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Lines with fewer than 20 timings are not graded. Times come from polling once a minute, so each is accurate to about half a minute.</p>
     <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
     <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
+    <p><b>Riders affected.</b> For Carris Metropolitana, each line's passenger count is divided by its number of trips on the same days to get typical riders per trip. A failed trip (ghost, didn't finish or never moved) counts for that many riders. It is an estimate of who was let down, not a count of people at stops.</p>
+    <p><b>Service alerts.</b> Carris Metropolitana's published notices of delays, diversions and reduced service are recorded while collecting. A failed trip is marked when such a notice covered its line at its scheduled time.</p>
     <p><b>Operator says.</b> Carris Metropolitana publishes its own daily count of scheduled trips and trips it considers run, per line. Where it covers the same days, its "not run" share is shown next to ours as an independent check. It arrives a day or two late, and Carris publishes nothing comparable.</p>
     <p>Method adapted from Chi Hack Night's Ghost Buses project. Carris Metropolitana data: TML – Transportes Metropolitanos de Lisboa, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed and summarised here. Carris data: Carris open data.</p>
   </footer>
@@ -170,6 +180,10 @@ $("#summary").innerHTML = feeds.map(([, f]) => {
     <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div>
     <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? gradeChip(t.grade) : ""}
       <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div>
+    ${f.riders && f.riders.expected ? `<div class="pt"><b>${f.riders.affected.toLocaleString()}</b> riders affected, estimated
+      <small>${pct(f.riders.affected, f.riders.expected)} of the riders these trips would normally carry</small></div>` : ""}
+    ${f.failed_total && f.alerts_total ? `<div class="pt"><b>${f.failed_with_alert}</b> of ${f.failed_total} failed trips had a service alert
+      <small>${f.alerts_total} disruption alerts were active on this operator in the period</small></div>` : ""}
     ${f.official ? `<div class="pt"><b>${pct(f.official.total - f.official.passed, f.official.total)}</b> not run, by the operator's own count
       <small>${(f.official.total - f.official.passed).toLocaleString()} of ${f.official.total.toLocaleString()} trips, ${f.official.from === f.official.to ? dayLabel(f.official.from) : dayLabel(f.official.from) + " to " + dayLabel(f.official.to)}${f.official.other_days ? ". Their figures for our days are not out yet" : ""}</small></div>` : ""}</div>`;
 }).join("");
@@ -179,7 +193,7 @@ let sort = {k: "rate", dir: -1};
 function draw() {
   const min = Math.max(1, +$("#min").value || 1);
   const feed = DATA.feeds[$("#op").value];
-  const val = (l, k) => k === "rate" ? l.ghost / l.scheduled : k === "ontime" ? (l.checkpoints ? l.ontime / l.checkpoints : -1)
+  const val = (l, k) => k === "riders_affected" ? (l.riders_affected ?? -1) : k === "rate" ? l.ghost / l.scheduled : k === "ontime" ? (l.checkpoints ? l.ontime / l.checkpoints : -1)
     : k === "official" ? (l.official ? 1 - l.official.passed / l.official.total : -1)
     : k === "delay" ? (l.median_delay_s ?? -1e9) : l[k];
   const lines = feed.lines.filter(l => !l.untracked && l.scheduled >= min).sort((a, b) => {
@@ -189,13 +203,13 @@ function draw() {
   const top = Math.max(.1, ...lines.map(l => l.ghost / l.scheduled));
   $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} of ${l.scheduled} scheduled trips never appeared">
     <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
-    <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.unfinished}</td>
+    <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.unfinished}</td><td title="${l.riders_per_trip == null ? "" : "about " + l.riders_per_trip + " riders per trip"}">${l.riders_affected == null ? "–" : l.riders_affected.toLocaleString()}</td>
     <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td>
     <td>${l.official ? pct(l.official.total - l.official.passed, l.official.total) : "–"}</td>
     <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
     <td>${l.grade ? gradeChip(l.grade) : `<span class="nograde" title="Fewer than 20 stop timings so far">–</span>`}</td></tr>`).join("")
-    || `<tr><td colspan="10" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+    || `<tr><td colspan="11" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
   $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
     ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
        <td>${d.grade ? gradeChip(d.grade) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
@@ -220,6 +234,17 @@ function drawDays() {
   $("#day").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join("") || `<option value="">–</option>`;
   drawGhosts();
 }
+const nice = s => (s || "").toLowerCase().replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+function drawAlerts() {
+  const feed = DATA.feeds[$("#op").value], list = feed.alerts || [];
+  $("#alert-count").textContent = list.length
+    ? `${feed.alerts_total} disruption notices from ${feed.name} were active while we were collecting${feed.alerts_total > list.length ? `; the latest ${list.length} are shown` : ""}. Timetable-change notices are left out.`
+    : `No disruption notices recorded for ${feed.name}. Carris does not publish alerts as data.`;
+  $("#alerts").innerHTML = list.map(a => `<tr><td class="l">${a.start ? dayFmt.format(a.start * 1000) : "–"} to ${a.end ? dayFmt.format(a.end * 1000) : "open"}</td>
+    <td class="l">${esc(nice(a.effect))}</td><td class="l">${esc(nice(a.cause))}</td>
+    <td class="l line">${esc(a.lines.slice(0, 8).join(", "))}${a.lines.length > 8 ? " +" + (a.lines.length - 8) : ""}</td>
+    <td class="l name">${esc(a.header)}</td></tr>`).join("") || `<tr><td colspan="5" class="l empty">Nothing to list.</td></tr>`;
+}
 function drawGhosts() {
   const feed = DATA.feeds[$("#op").value], names = Object.fromEntries(feed.lines.map(l => [l.line, l.name]));
   const rows = feed.ghost_trips.filter(g => g[0] === $("#day").value);
@@ -227,12 +252,14 @@ function drawGhosts() {
     ? `On this day ${rows.filter(g => g[6] === "ghost").length} scheduled trips on ${feed.name} never appeared in the live feed and ${rows.filter(g => g[6] !== "ghost").length} started but didn't finish.`
     : `No ghost or unfinished trips recorded for ${feed.name} yet.`;
   $("#ghosts").innerHTML = rows.map(g => `<tr><td class="l">${hm.format(g[1] * 1000)}–${hm.format(g[2] * 1000)}</td>
-    <td class="l">${g[6] === "ghost" ? "Ghost" : "Didn't finish"}</td><td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td>
-    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="6" class="l empty">Nothing to list.</td></tr>`;
+    <td class="l">${g[6] === "ghost" ? "Ghost" : "Didn't finish"}</td><td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td><td class="l name">${g[7] ? esc(g[7]) : "–"}</td>
+    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="7" class="l empty">Nothing to list.</td></tr>`;
 }
 $("#day").addEventListener("change", drawGhosts);
 $("#op").addEventListener("change", drawDays);
+$("#op").addEventListener("change", drawAlerts);
 drawDays();
+drawAlerts();
 $("#op").addEventListener("change", draw); $("#min").addEventListener("input", draw);
 draw();
 </script>

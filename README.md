@@ -99,6 +99,18 @@ scheduled and how many it counts as run (`/v2/metrics/service/all`, about two
 weeks of history). The timetable workflow archives it, and the report shows its
 "not run" share beside ours for the same days as an independent check.
 
+## Passenger weighting and service alerts
+
+Both use Carris Metropolitana data only; Carris publishes neither.
+
+- **Riders affected**: the operator's passengers per line per day
+  (`/v2/metrics/demand/by_line`) divided by its trips on the same days gives
+  typical riders per trip; each failed trip counts for that many riders.
+- **Service alerts**: `/v2/alerts` is polled every 15 minutes while
+  collecting. Notices of delays, diversions and reduced or modified service
+  are kept; a failed trip is marked when one covered its line at its scheduled
+  time.
+
 ## Data licence
 
 Carris Metropolitana / TML data is published under

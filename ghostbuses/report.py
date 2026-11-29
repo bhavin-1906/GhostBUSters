@@ -27,6 +27,9 @@ from .schedule import TZ
 GHOST_LIST_DAYS, GHOST_LIST_MAX = 7, 3000  # what the page embeds; the CSV has everything
 EARLY_S, LATE_S = 30 * 60, 60 * 60  # how far outside its scheduled span a trip may be seen
 MOVED_M = 200
+# Alert effects that mean service was actually disrupted (not timetable notices).
+DISRUPTIVE = ("NO_SERVICE", "REDUCED_SERVICE", "SIGNIFICANT_DELAYS", "DETOUR", "MODIFIED_SERVICE")
+ALERT_LIST_MAX = 60
 
 
 def covered_segments(polls: list[int], max_gap: int) -> list[tuple[int, int]]:
@@ -115,6 +118,17 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     for ln in lines.values():
         ln["untracked"] = ln["line"] not in moving
     totals, hours, days = _blank(), defaultdict(_blank), defaultdict(_blank)
+    # Service alerts: was a failed trip covered by a published disruption notice?
+    by_line: dict[str, list[tuple]] = defaultdict(list)
+    disruptive = con.execute(
+        f"SELECT start_ts, end_ts, cause, effect, header, lines FROM alerts WHERE feed=? "
+        f"AND effect IN ({','.join('?' * len(DISRUPTIVE))}) ORDER BY start_ts", (feed, *DISRUPTIVE)).fetchall()
+    for a in disruptive:
+        for line in (a[5] or "").split():
+            by_line[line].append(a)
+    for g in ghosts:
+        g["alert"] = next((a[4] for a in by_line.get(g["line"], ())
+                           if (a[0] or 0) <= g["start"] <= (a[1] or 1 << 62)), "")
     ghosts = sorted((g for g in ghosts if not lines[g["line"]]["untracked"]),
                     key=lambda g: (g["start"], g["line"]))
     recent_days = sorted({g["date"] for g in ghosts})[-GHOST_LIST_DAYS:]
@@ -169,16 +183,48 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         if row:
             official = {"total": row[1], "passed": row[2], "from": row[0], "to": row[0], "other_days": True}
 
+    # Passenger weighting: typical riders per trip on each line, from the operator's
+    # passenger counts and its own trip counts on the same days. A failed trip then
+    # counts for as many riders as that line usually carries per trip.
+    riders = None
+    per_trip = {line: q / t for line, q, t in con.execute(
+        "SELECT d.line, sum(d.qty), sum(o.total) FROM demand d JOIN official o "
+        "ON o.feed=d.feed AND o.service_date=d.service_date AND o.line=d.line "
+        "WHERE d.feed=? GROUP BY d.line HAVING sum(o.total) > 0", (feed,))}
+    if per_trip:
+        affected = carried = 0.0
+        for ln in lines.values():
+            ppt = per_trip.get(ln["line"])
+            if ppt is None or ln["untracked"]:
+                continue
+            failed = ln["ghost"] + ln["unfinished"] + ln["stationary"]
+            ln["riders_per_trip"] = round(ppt, 1)
+            ln["riders_affected"] = round(failed * ppt)
+            affected += failed * ppt
+            carried += ln["scheduled"] * ppt
+        riders = {"affected": round(affected), "expected": round(carried)}
+
+    lo, hi = (segs[0][0], segs[-1][1]) if segs else (0, 0)
+    alerts = [{"start": a[0], "end": a[1], "cause": a[2], "effect": a[3], "header": a[4],
+               "lines": (a[5] or "").split()}
+              for a in disruptive if (a[0] or 0) <= hi and (a[1] or 1 << 62) >= lo]
+    failed_listed = [g for g in ghosts]
     return {
         "name": FEEDS[feed].name,
         "official": official,
+        "riders": riders,
+        "alerts": alerts[-ALERT_LIST_MAX:],
+        "alerts_total": len(alerts),
+        "failed_with_alert": sum(1 for g in failed_listed if g["alert"]),
+        "failed_total": len(failed_listed),
         "polls": len(polls),
         "covered": [{"from": a, "to": b} for a, b in segs],
         "not_evaluable": not_evaluable,
         "totals": totals,
         "lines": sorted(lines.values(), key=lambda l: l["line"]),
         "hours": [{"hour": h, **v} for h, v in sorted(hours.items())],
-        "ghost_trips": [[g["date"], g["start"], g["end"], g["line"], g["direction"], g["trip_id"], g["outcome"]]
+        "ghost_trips": [[g["date"], g["start"], g["end"], g["line"], g["direction"], g["trip_id"], g["outcome"],
+                         g["alert"]]
                         for g in recent],
         "_all_ghosts": ghosts,
         "weekdays": [{"weekday": i, **v} for i, v in enumerate(weekdays)],
@@ -200,12 +246,12 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
     with open(out / "ghost_trips.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["operator", "outcome", "service_date", "line", "route", "direction",
-                    "scheduled_departure", "scheduled_arrival", "trip_id"])
+                    "scheduled_departure", "scheduled_arrival", "trip_id", "service_alert"])
         for feed in data["feeds"].values():
             for g in feed.pop("_all_ghosts"):
                 hm = lambda t: datetime.fromtimestamp(t, TZ).strftime("%Y-%m-%d %H:%M")
                 w.writerow([feed["name"], g["outcome"], g["date"], g["line"], g["name"], g["direction"],
-                            hm(g["start"]), hm(g["end"]), g["trip_id"]])
+                            hm(g["start"]), hm(g["end"]), g["trip_id"], g["alert"]])
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     (out / "report.json").write_text(payload, encoding="utf-8")
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")

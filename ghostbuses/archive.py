@@ -8,6 +8,8 @@ a file is only ever written by one run, so pushes never conflict.
     runs/YYYYMMDD/<run>.sightings.csv.gz    one row per trip_id seen by that run
     schedule/YYYYMMDD/<feed>.csv.gz         timetable snapshot for that service date
     official/YYYYMMDD/<feed>.csv.gz         the operator's own run/scheduled count per line
+    demand/YYYYMMDD/<feed>.csv.gz           passengers per line that day
+    runs/YYYYMMDD/<run>.alerts.csv.gz       service alerts seen by that run
 """
 from __future__ import annotations
 
@@ -26,6 +28,8 @@ SIGHT_COLS = ("feed, trip_id, first_seen, last_seen, n, route_id, vehicle_id, la
 SCHED_COLS = ("feed, service_date, trip_id, route_id, line, line_name, direction, "
               "start_ts, end_ts, feed_version, stop_first, stop_mid, mid_ts, stop_last, stops_end")
 OFFICIAL_COLS = "feed, service_date, line, total, passed"
+DEMAND_COLS = "feed, service_date, line, qty"
+ALERT_COLS = "feed, id, first_seen, last_seen, start_ts, end_ts, cause, effect, header, lines"
 N_SIGHT, N_SCHED = 14, 15
 
 
@@ -78,7 +82,9 @@ def export(con: sqlite3.Connection, archive: str, run_id: str) -> None:
                    con.execute(f"SELECT {POLL_COLS} FROM polls ORDER BY feed, ts"))
         m = _write(day / f"{run_id}.sightings.csv.gz", SIGHT_COLS,
                    con.execute(f"SELECT {SIGHT_COLS} FROM sightings ORDER BY feed, trip_id, first_seen"))
-        print(f"exported run {run_id}: {n} polls, {m} sightings ({timed} timed at a checkpoint)")
+        k = _write(day / f"{run_id}.alerts.csv.gz", ALERT_COLS,
+                   con.execute(f"SELECT {ALERT_COLS} FROM alerts ORDER BY feed, id"))
+        print(f"exported run {run_id}: {n} polls, {m} sightings ({timed} timed at a checkpoint), {k} alerts")
     for feed, date in con.execute("SELECT DISTINCT feed, service_date FROM scheduled").fetchall():
         n = _write(root / "schedule" / date / f"{feed}.csv.gz", SCHED_COLS, con.execute(
             f"SELECT {SCHED_COLS} FROM scheduled WHERE feed=? AND service_date=? ORDER BY trip_id",
@@ -89,6 +95,10 @@ def export(con: sqlite3.Connection, archive: str, run_id: str) -> None:
     for feed, date in con.execute("SELECT DISTINCT feed, service_date FROM official").fetchall():
         _write(root / "official" / date / f"{feed}.csv.gz", OFFICIAL_COLS, con.execute(
             f"SELECT {OFFICIAL_COLS} FROM official WHERE feed=? AND service_date=? ORDER BY line",
+            (feed, date)))
+    for feed, date in con.execute("SELECT DISTINCT feed, service_date FROM demand").fetchall():
+        _write(root / "demand" / date / f"{feed}.csv.gz", DEMAND_COLS, con.execute(
+            f"SELECT {DEMAND_COLS} FROM demand WHERE feed=? AND service_date=? ORDER BY line",
             (feed, date)))
 
 
@@ -106,6 +116,12 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
         for d in days("runs"):
             for f in sorted(d.glob("*.polls.csv.gz")):
                 con.executemany("INSERT OR IGNORE INTO polls VALUES (?,?,?)", _read(f))
+            for f in sorted(d.glob("*.alerts.csv.gz")):
+                con.executemany(
+                    "INSERT INTO alerts VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT (feed, id) DO UPDATE SET "
+                    "first_seen=min(first_seen, excluded.first_seen), "
+                    "last_seen=max(last_seen, excluded.last_seen), end_ts=excluded.end_ts",
+                    _read(f, 10))
             for f in sorted(d.glob("*.sightings.csv.gz")):
                 for feed, trip, a, b, n, route, veh, lat, lon, disp, o1, o2, o3, fin in _read(f, N_SIGHT):
                     sightings.append([feed, trip, int(a), int(b), int(n), route, veh,
@@ -134,9 +150,11 @@ def build(con: sqlite3.Connection, archive: str, since: str | None) -> None:
                 con.executemany(
                     "INSERT OR REPLACE INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", _read(f, N_SCHED))
     with con:
-        if (root / "official").is_dir():
-            for d in days("official"):
-                for f in sorted(d.glob("*.csv.gz")):
-                    con.executemany("INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)", _read(f))
+        for sub, sql in (("official", "INSERT OR REPLACE INTO official VALUES (?,?,?,?,?)"),
+                         ("demand", "INSERT OR REPLACE INTO demand VALUES (?,?,?,?)")):
+            if (root / sub).is_dir():
+                for d in days(sub):
+                    for f in sorted(d.glob("*.csv.gz")):
+                        con.executemany(sql, _read(f))
     c = lambda t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
     print(f"built: {c('polls')} polls, {c('sightings')} sightings, {c('scheduled')} scheduled trips")
