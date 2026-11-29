@@ -14,7 +14,6 @@ SETTLE_S = 120     # a visit still open this close to the end of collection is n
 
 EARLY_S, LATE_S = -60, 300          # on time: up to 1 min early, up to 5 min late
 PLAUSIBLE = (-30 * 60, 90 * 60)     # anything outside is a mismatch, not a delay
-GRADES = [(90, "A"), (80, "B"), (70, "C"), (60, "D"), (0, "E")]
 MIN_CHECKPOINTS = 20                # below this a line gets no grade
 
 
@@ -24,11 +23,14 @@ def classify(delay_s: int) -> str | None:
     return "early" if delay_s < EARLY_S else "late" if delay_s > LATE_S else "ontime"
 
 
-def grade(ontime: int, n: int) -> str | None:
+def grade(ontime: int, n: int) -> int | None:
+    """Mark out of 20, as in Portuguese school exams: the on-time share scaled to 1-20.
+
+    10 (half of timings on time) is the pass mark; 20 means every timing was on time.
+    """
     if n < MIN_CHECKPOINTS:
         return None
-    share = 100 * ontime / n
-    return next(g for floor, g in GRADES if share >= floor)
+    return max(1, round(20 * ontime / n))
 
 
 def fill_observations(con: sqlite3.Connection,

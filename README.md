@@ -75,8 +75,9 @@ trip that ran is timed at up to three checkpoints: leaving its first stop,
 reaching a middle stop, reaching its last stop.
 
 - **On time**: 1 minute early to 5 minutes late (the usual transit standard).
-- **Grade** per line = share of on-time timings: A ≥ 90%, B ≥ 80%, C ≥ 70%,
-  D ≥ 60%, E below. No grade under 20 timings.
+- **Grade** per line = share of on-time timings as a mark from 1 to 20, like
+  Portuguese school exams: 20 is every timing on time, 10 (half on time) is
+  the pass mark. No grade under 20 timings.
 - Thresholds live at the top of `ghostbuses/punctuality.py`.
 
 On very frequent lines riders care about even gaps between buses more than the
