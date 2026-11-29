@@ -1,0 +1,43 @@
+name: Publish report
+
+# Rebuilds the last 90 days from the archive and publishes the page to GitHub Pages.
+on:
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Build report
+        run: |
+          scripts/data-branch.sh checkout
+          since=$(date -u -d "90 days ago" +%Y%m%d)
+          python -m ghostbuses --db "$RUNNER_TEMP/all.sqlite" build --archive archive --since "$since"
+          python -m ghostbuses --db "$RUNNER_TEMP/all.sqlite" report --from "$since" --out site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

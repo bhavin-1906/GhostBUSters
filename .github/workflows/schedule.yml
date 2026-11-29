@@ -1,0 +1,29 @@
+name: Snapshot timetables
+
+# Captures today's and tomorrow's scheduled trips (Lisbon dates). Runs twice a
+# day so one failed run does not lose a day; a later snapshot replaces an earlier one.
+on:
+  schedule:
+    - cron: "23 3,15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m ghostbuses --db "$RUNNER_TEMP/sched.sqlite" schedule
+      - name: Archive snapshot
+        run: |
+          scripts/data-branch.sh checkout
+          python -m ghostbuses --db "$RUNNER_TEMP/sched.sqlite" export --archive archive
+          scripts/data-branch.sh push "timetable snapshot"

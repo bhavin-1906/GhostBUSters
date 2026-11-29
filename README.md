@@ -1,0 +1,76 @@
+# Autocarros Fantasma Lisboa
+
+Ghost buses for the Lisbon area: how many trips the timetable promises never
+show up in the operators' live vehicle feeds. Method adapted from Chi Hack
+Night's [Ghost Buses](https://chihacknight.org/projects/2022/11/11/ghost-buses)
+project for the CTA.
+
+| Operator | Schedule (GTFS) | Live vehicles |
+|---|---|---|
+| Carris Metropolitana (TML) | `api.carrismetropolitana.pt/v2/gtfs` | `api.carrismetropolitana.pt/v2/vehicles` (JSON) |
+| Carris | `gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS` | `…/GTFS/realtime/vehiclepositions` (GTFS-RT) |
+
+In both, the live `trip_id` matches `trips.txt` in the schedule, so a trip can
+be checked directly instead of inferred from positions.
+
+## How it runs (GitHub Actions)
+
+Three workflows do everything; nothing needs a server.
+
+| Workflow | When | What |
+|---|---|---|
+| `collect.yml` | hourly, for 75 min | polls both live feeds every minute |
+| `schedule.yml` | 03:23 and 15:23 UTC | snapshots today's and tomorrow's timetable |
+| `report.yml` | 05:41 UTC | rebuilds the last 90 days and publishes the page to GitHub Pages |
+
+Collected data lives on a separate `data` branch as small gzipped CSV files
+(layout in `ghostbuses/archive.py`), written by `scripts/data-branch.sh`.
+
+Setup, once:
+
+1. Push this repository to GitHub as a **public** repository. Collection uses
+   about 54,000 Actions minutes a month, which is free only on public repos.
+2. Settings → Actions → General → Workflow permissions: **Read and write**.
+3. Settings → Pages → Source: **GitHub Actions**.
+4. Actions tab: run *Snapshot timetables* and *Collect vehicle positions* once
+   by hand to check they pass. After that they run on their own.
+
+The timetable snapshot matters: operators replace their GTFS often (Carris
+publishes only about two weeks ahead) and trip IDs change between versions, so
+the timetable for a day has to be captured on that day.
+
+## Run it locally
+
+Needs Python 3.10+ and `pip install -r requirements.txt`.
+
+```sh
+python -m ghostbuses collect --loop 60   # polls both feeds every minute into data/ghostbuses.sqlite
+python -m ghostbuses schedule            # snapshot today's + tomorrow's timetable
+python -m ghostbuses report              # writes out/report.json and out/index.html
+```
+
+To analyse what Actions has collected: check out the `data` branch somewhere,
+then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
+`python -m ghostbuses --db all.sqlite report`.
+
+## Method
+
+- **Scheduled**: every trip whose service is active on the date, with its first
+  departure and last arrival from `stop_times.txt`.
+- **Evaluable**: the collector polled successfully through the trip's whole
+  scheduled span (no gap over `--max-gap`, default 5 min). Trips that overlap
+  collector downtime are left out, not counted as ghosts.
+- **Ran**: the trip's ID appeared live (from 30 min before to 60 min after its
+  scheduled span) and the vehicle moved at least 200 m.
+- **Never moved**: the ID appeared but the vehicle stayed within 200 m.
+- **Ghost**: the ID never appeared.
+- **Untracked line**: no trip on the line was ever seen moving. The line is
+  listed separately and excluded from totals.
+
+## Limits
+
+- A bus with a dead tracker, or one run under a different trip ID, looks like a
+  ghost. The numbers are an upper bound on missed service.
+- It measures whether a trip ran, not whether it was on time.
+- Metro, CP, Fertagus and the ferries are not covered; add them in
+  `ghostbuses/feeds.py` if they publish live trip-level data.

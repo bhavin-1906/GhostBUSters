@@ -1,0 +1,35 @@
+name: Collect vehicle positions
+
+# Starts every hour and polls for 75 minutes, so consecutive runs overlap and
+# a late start (GitHub often delays scheduled jobs) leaves no hole in coverage.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: Seconds to collect for
+        default: "4500"
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Poll live feeds
+        run: python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" collect --loop 60 --duration "${{ inputs.duration || '4500' }}"
+      - name: Archive this run
+        if: always()
+        run: |
+          scripts/data-branch.sh checkout
+          python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" export --archive archive --run "${{ github.run_id }}-${{ github.run_attempt }}"
+          scripts/data-branch.sh push "collect run ${{ github.run_id }}"

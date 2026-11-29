@@ -1,0 +1,84 @@
+"""Feed definitions and realtime fetchers.
+
+Each feed has a GTFS schedule zip and a live vehicle-positions endpoint whose
+trip_id values match the schedule's trips.txt.
+"""
+from __future__ import annotations
+
+import json
+import urllib.request
+from dataclasses import dataclass
+from typing import Callable, Iterator, NamedTuple
+
+USER_AGENT = "ghost-buses-lisboa/0.1"
+
+
+class Vehicle(NamedTuple):
+    trip_id: str
+    route_id: str
+    vehicle_id: str
+    ts: int  # unix seconds of the position report
+    lat: float
+    lon: float
+
+
+def http_get(url: str, timeout: int = 60) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _carris_metropolitana(url: str) -> Iterator[Vehicle]:
+    for v in json.loads(http_get(url)):
+        if not v.get("trip_id") or not v.get("timestamp"):
+            continue
+        yield Vehicle(
+            v["trip_id"], v.get("route_id") or "", str(v.get("id") or ""),
+            int(v["timestamp"] / 1000), float(v.get("lat") or 0), float(v.get("lon") or 0),
+        )
+
+
+def _gtfs_rt(url: str) -> Iterator[Vehicle]:
+    from google.transit import gtfs_realtime_pb2
+
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.ParseFromString(http_get(url))
+    for e in feed.entity:
+        v = e.vehicle
+        if not v.trip.trip_id or not v.timestamp:
+            continue
+        yield Vehicle(
+            v.trip.trip_id, v.trip.route_id, v.vehicle.id or e.id,
+            int(v.timestamp), v.position.latitude, v.position.longitude,
+        )
+
+
+@dataclass(frozen=True)
+class Feed:
+    key: str
+    name: str
+    gtfs_url: str
+    vehicles_url: str
+    fetch: Callable[[str], Iterator[Vehicle]]
+
+    def vehicles(self) -> list[Vehicle]:
+        return list(self.fetch(self.vehicles_url))
+
+
+FEEDS: dict[str, Feed] = {
+    f.key: f
+    for f in [
+        Feed(
+            "cm", "Carris Metropolitana",
+            "https://api.carrismetropolitana.pt/v2/gtfs",
+            "https://api.carrismetropolitana.pt/v2/vehicles",
+            _carris_metropolitana,
+        ),
+        Feed(
+            "carris", "Carris",
+            "https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS",
+            "https://gateway.carris.pt/gateway/gtfs/api/v2.11/GTFS/realtime/vehiclepositions",
+            _gtfs_rt,
+        ),
+    ]
+}

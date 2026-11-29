@@ -1,0 +1,161 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Autocarros Fantasma Lisboa</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column; operator summaries side by side, then one sortable line table per operator. */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --ink: #141a22; --muted: #5a6573; --rule: #dde2e8;
+  --ghost: #3d4fc4; --ghost-soft: #d9ddf5; --track: #e9edf1;
+  --carris: #f6c800; --note-bg: #fff6cf; --note-ink: #4d3f00;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: Inter, "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10141a; --surface: #181e26; --ink: #e8ecf1; --muted: #9aa5b3; --rule: #2a323d;
+  --ghost: #8c9bff; --ghost-soft: #2b3260; --track: #232a34;
+  --carris: #f6c800; --note-bg: #332b05; --note-ink: #f3e3a0; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #10141a; --surface: #181e26; --ink: #e8ecf1; --muted: #9aa5b3; --rule: #2a323d;
+  --ghost: #8c9bff; --ghost-soft: #2b3260; --track: #232a34;
+  --carris: #f6c800; --note-bg: #332b05; --note-ink: #f3e3a0; color-scheme: dark }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); margin: 0;
+  padding-block: 2rem 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 60rem; margin: 0 auto; display: flex; flex-direction: column; gap: 1.75rem; }
+h1, h2 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); font-weight: 700; }
+h1 span { box-shadow: inset 0 -0.38em 0 var(--carris); }
+h2 { font-size: 1.25rem; font-weight: 500; }
+p { margin: 0; max-width: 65ch; }
+.lede { color: var(--muted); font-size: 1.02rem; }
+header { display: flex; flex-direction: column; gap: .75rem; }
+.note { background: var(--note-bg); color: var(--note-ink); padding: .7rem .9rem; border-radius: 6px; max-width: none; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; }
+.op { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 1.1rem 1.2rem;
+  display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.op .label { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.op .big { font: 700 2.6rem/1 var(--display); font-variant-numeric: tabular-nums; }
+.op .big small { font: 400 .95rem var(--body); color: var(--muted); margin-left: .4rem; }
+.split { display: flex; height: 10px; gap: 2px; }
+.split i { display: block; border-radius: 2px; min-width: 2px; }
+.split .ran { background: var(--track); } .split .stat { background: var(--ghost-soft); } .split .gh { background: var(--ghost); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend b { color: var(--ink); font-weight: 600; }
+.legend span::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 2px; margin-right: .4em; background: var(--k); border: 1px solid var(--rule); }
+section { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+.bar-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .9rem; color: var(--muted); }
+select, input { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: .3rem .5rem; }
+input[type=number] { width: 4.5rem; }
+:focus-visible { outline: 2px solid var(--ghost); outline-offset: 2px; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: .5rem .75rem; text-align: right; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+th { font-weight: 500; font-size: .8rem; color: var(--muted); background: var(--surface); }
+th button { all: unset; cursor: pointer; } th button:hover { color: var(--ink); } th[aria-sort] button::after { content: " ↓"; }
+th[aria-sort=ascending] button::after { content: " ↑"; }
+td.l, th.l { text-align: left; } td.name { white-space: normal; min-width: 12rem; color: var(--muted); font-size: .88rem; }
+td.line { font: 700 1rem var(--display); }
+td.rate { width: 34%; min-width: 9rem; }
+.rate div { display: flex; align-items: center; gap: .6rem; }
+.rate .t { flex: 1; height: 8px; background: var(--track); border-radius: 0 4px 4px 0; }
+.rate .t i { display: block; height: 100%; background: var(--ghost); border-radius: 0 4px 4px 0; }
+.rate span { width: 3.2rem; }
+tr:last-child td { border-bottom: 0; }
+.empty { color: var(--muted); padding: 1rem; }
+footer { color: var(--muted); font-size: .88rem; display: flex; flex-direction: column; gap: .5rem; border-top: 1px solid var(--rule); padding-top: 1.25rem; }
+footer code { font-size: .85em; }
+</style>
+<main>
+  <header>
+    <h1><span>Autocarros fantasma</span> em Lisboa</h1>
+    <p class="lede">Ghost buses: trips the timetable promised that never showed up in the operators' live vehicle feeds. Scheduled trips come from each operator's GTFS; observed trips from polling their live vehicle positions.</p>
+    <p class="note" id="window"></p>
+  </header>
+  <div class="summary" id="summary"></div>
+  <section>
+    <div class="bar-row">
+      <h2>By line</h2>
+      <div class="controls">
+        <label for="op">Operator <select id="op"></select></label>
+        <label for="min">Min. trips <input id="min" type="number" min="1" value="5"></label>
+      </div>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr>
+        <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
+        <th><button data-k="scheduled">Scheduled</button></th><th><button data-k="ghost">Ghost</button></th>
+        <th><button data-k="stationary">Never moved</button></th><th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="lede" id="untracked" hidden></p>
+  </section>
+  <footer>
+    <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
+    <p><b>Untracked lines.</b> If no trip on a line was ever seen moving, the line has no usable live data (Carris' funiculars and the Santa Justa lift, for example). Those lines are listed under the table and left out of every total.</p>
+    <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
+    <p>Method adapted from Chi Hack Night's Ghost Buses project. Data: Carris Metropolitana / TML and Carris open data.</p>
+  </footer>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "–";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const feeds = Object.entries(DATA.feeds);
+
+const spans = feeds.flatMap(([, f]) => f.covered);
+if (spans.length) {
+  const a = Math.min(...spans.map(s => s.from)), b = Math.max(...spans.map(s => s.to));
+  const hours = feeds.reduce((m, [, f]) => Math.max(m, f.covered.reduce((s, c) => s + c.to - c.from, 0)), 0) / 3600;
+  $("#window").textContent = `Observed ${fmt.format(a * 1000)} to ${fmt.format(b * 1000)} (Lisbon time), ${hours.toFixed(1)} hours of polling. ` +
+    (hours < 24 * 7 ? "This is a short sample: enough to show the method works, not enough to judge any line." : "");
+} else $("#window").textContent = "No polling data yet.";
+
+$("#summary").innerHTML = feeds.map(([, f]) => {
+  const t = f.totals, n = t.scheduled || 1;
+  return `<div class="op"><div class="label">${esc(f.name)}</div>
+    <div class="big">${pct(t.ghost, t.scheduled)}<small>of scheduled trips never appeared</small></div>
+    <div class="split" role="img" aria-label="${t.ran} ran, ${t.stationary} never moved, ${t.ghost} ghost">
+      <i class="ran" style="flex:${t.ran / n}"></i>${t.stationary ? `<i class="stat" style="flex:${t.stationary / n}"></i>` : ""}${t.ghost ? `<i class="gh" style="flex:${t.ghost / n}"></i>` : ""}</div>
+    <div class="legend"><span style="--k:var(--track)"><b>${t.ran.toLocaleString()}</b> ran</span>
+      <span style="--k:var(--ghost-soft)"><b>${t.stationary.toLocaleString()}</b> never moved</span>
+      <span style="--k:var(--ghost)"><b>${t.ghost.toLocaleString()}</b> ghost</span></div>
+    <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked</div></div>`;
+}).join("");
+
+$("#op").innerHTML = feeds.map(([k, f]) => `<option value="${esc(k)}">${esc(f.name)}</option>`).join("");
+let sort = {k: "rate", dir: -1};
+function draw() {
+  const min = Math.max(1, +$("#min").value || 1);
+  const feed = DATA.feeds[$("#op").value];
+  const val = (l, k) => k === "rate" ? l.ghost / l.scheduled : l[k];
+  const lines = feed.lines.filter(l => !l.untracked && l.scheduled >= min).sort((a, b) => {
+    const x = val(a, sort.k), y = val(b, sort.k);
+    return (typeof x === "string" ? x.localeCompare(y, "pt", {numeric: true}) : x - y) * sort.dir || b.scheduled - a.scheduled;
+  });
+  const top = Math.max(.1, ...lines.map(l => l.ghost / l.scheduled));
+  $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} of ${l.scheduled} scheduled trips never appeared">
+    <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
+    <td>${l.scheduled}</td><td>${l.ghost}</td><td>${l.stationary}</td>
+    <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td></tr>`).join("")
+    || `<tr><td colspan="6" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+  const un = feed.lines.filter(l => l.untracked);
+  $("#untracked").hidden = !un.length;
+  $("#untracked").textContent = `Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`;
+  document.querySelectorAll("th").forEach(th => {
+    const b = th.querySelector("button");
+    if (b && b.dataset.k === sort.k) th.setAttribute("aria-sort", sort.dir < 0 ? "descending" : "ascending"); else th.removeAttribute("aria-sort");
+  });
+}
+document.querySelectorAll("th button").forEach(b => b.addEventListener("click", () => {
+  sort = {k: b.dataset.k, dir: sort.k === b.dataset.k ? -sort.dir : (b.dataset.k === "line" ? 1 : -1)};
+  draw();
+}));
+$("#op").addEventListener("change", draw); $("#min").addEventListener("input", draw);
+draw();
+</script>

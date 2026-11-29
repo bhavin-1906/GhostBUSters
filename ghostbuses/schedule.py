@@ -1,0 +1,110 @@
+"""Snapshot the trips the published GTFS promises for given service dates."""
+from __future__ import annotations
+
+import csv
+import io
+import sqlite3
+import tempfile
+import urllib.request
+import zipfile
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from .feeds import FEEDS, USER_AGENT, Feed
+
+TZ = ZoneInfo("Europe/Lisbon")
+WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
+def _rows(z: zipfile.ZipFile, name: str):
+    if name not in z.namelist():
+        return
+    with z.open(name) as f:
+        yield from csv.DictReader(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
+
+
+def _secs(hms: str) -> int:
+    h, m, s = hms.split(":")
+    return int(h) * 3600 + int(m) * 60 + int(s)
+
+
+def service_day_start(date: str) -> int:
+    """Unix time of 'noon minus 12h' on the service date, as GTFS defines time zero."""
+    noon = datetime(int(date[:4]), int(date[4:6]), int(date[6:]), 12, tzinfo=TZ)
+    return int(noon.timestamp()) - 12 * 3600
+
+
+def active_services(z: zipfile.ZipFile, date: str) -> set[str]:
+    weekday = WEEKDAYS[datetime.strptime(date, "%Y%m%d").weekday()]
+    active = {
+        r["service_id"] for r in _rows(z, "calendar.txt")
+        if r[weekday] == "1" and r["start_date"] <= date <= r["end_date"]
+    }
+    for r in _rows(z, "calendar_dates.txt"):
+        if r["date"] == date:
+            (active.add if r["exception_type"] == "1" else active.discard)(r["service_id"])
+    return active
+
+
+def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str, int]:
+    with tempfile.TemporaryFile() as tmp:
+        req = urllib.request.Request(feed.gtfs_url, headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=600) as r:
+            while chunk := r.read(1 << 20):
+                tmp.write(chunk)
+        z = zipfile.ZipFile(tmp)
+        version = next((r.get("feed_version", "") for r in _rows(z, "feed_info.txt")), "")
+        routes = {r["route_id"]: r for r in _rows(z, "routes.txt")}
+        services = {d: active_services(z, d) for d in dates}
+        wanted = set().union(*services.values())
+        trips = {r["trip_id"]: r for r in _rows(z, "trips.txt") if r["service_id"] in wanted}
+
+        # stop_times is huge (1 GB for Carris Metropolitana): stream it once.
+        span: dict[str, list[int]] = {}
+        with z.open("stop_times.txt") as f:
+            reader = csv.reader(io.TextIOWrapper(f, encoding="utf-8-sig", newline=""))
+            head = next(reader)
+            i_trip, i_arr, i_dep = (head.index(c) for c in ("trip_id", "arrival_time", "departure_time"))
+            for row in reader:
+                tid = row[i_trip]
+                if tid not in trips:
+                    continue
+                for t in (row[i_dep], row[i_arr]):
+                    if not t:
+                        continue
+                    s = _secs(t)
+                    cur = span.get(tid)
+                    if cur is None:
+                        span[tid] = [s, s]
+                    elif s < cur[0]:
+                        cur[0] = s
+                    elif s > cur[1]:
+                        cur[1] = s
+
+    counts = {}
+    with con:
+        for date in dates:
+            day0 = service_day_start(date)
+            rows = []
+            for tid, t in trips.items():
+                if t["service_id"] not in services[date] or tid not in span:
+                    continue
+                route = routes.get(t["route_id"], {})
+                rows.append((
+                    feed.key, date, tid, t["route_id"],
+                    route.get("route_short_name") or t["route_id"], route.get("route_long_name", ""),
+                    t.get("direction_id", ""), day0 + span[tid][0], day0 + span[tid][1], version,
+                ))
+            con.execute("DELETE FROM scheduled WHERE feed=? AND service_date=?", (feed.key, date))
+            con.executemany("INSERT INTO scheduled VALUES (?,?,?,?,?,?,?,?,?,?)", rows)
+            counts[date] = len(rows)
+    return counts
+
+
+def run(con: sqlite3.Connection, feeds: list[str], dates: list[str] | None) -> None:
+    if not dates:
+        today = datetime.now(TZ).date()
+        dates = [(today + timedelta(days=d)).strftime("%Y%m%d") for d in (0, 1)]
+    for key in feeds:
+        for date, n in snapshot(con, FEEDS[key], dates).items():
+            print(f"{key} {date}: {n} scheduled trips", flush=True)
