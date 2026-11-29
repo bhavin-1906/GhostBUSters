@@ -1,7 +1,9 @@
 name: Snapshot timetables
 
-# Captures today's and tomorrow's scheduled trips (Lisbon dates). Runs twice a
-# day so one failed run does not lose a day; a later snapshot replaces an earlier one.
+# Captures today's and tomorrow's scheduled trips (Lisbon dates), the operator's
+# own figures and passenger numbers. Runs several times a day so a failed or
+# skipped run does not lose a day; a later snapshot replaces an earlier one.
+# The collect workflow also starts this one, in case GitHub's scheduler skips.
 on:
   schedule:
     - cron: "23 3,15 * * *"

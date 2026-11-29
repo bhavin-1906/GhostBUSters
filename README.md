@@ -19,9 +19,16 @@ Three workflows do everything; nothing needs a server.
 
 | Workflow | When | What |
 |---|---|---|
-| `collect.yml` | hourly, for 75 min | polls both live feeds every minute |
-| `schedule.yml` | 03:23 and 15:23 UTC | snapshots today's and tomorrow's timetable |
-| `report.yml` | 05:41 UTC | rebuilds the last 90 days and publishes the page to GitHub Pages |
+| `collect.yml` | continuously, 75 min per run | polls both live feeds every minute |
+| `schedule.yml` | four times a day | snapshots today's and tomorrow's timetable, the operator's own figures and passenger numbers |
+| `report.yml` | once a day, about 05:00 UTC | rebuilds the last 90 days and publishes the page to GitHub Pages |
+
+GitHub's scheduler is unreliable (late by an hour or more, sometimes skipping
+runs), so collection does not depend on it: each collect run starts its own
+successor ten minutes before it ends, and also starts the other two workflows
+at their hours. The `schedule:` triggers remain only as a safety net that
+restarts the chain if a run dies. A run that finds a younger run already
+collecting exits at once, so the two mechanisms never pile up.
 
 Collected data lives on a separate `data` branch as small gzipped CSV files
 (layout in `ghostbuses/archive.py`), written by `scripts/data-branch.sh`.

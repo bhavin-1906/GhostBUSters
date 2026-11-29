@@ -1,34 +1,70 @@
 name: Collect vehicle positions
 
-# Starts every hour and polls for 75 minutes, so consecutive runs overlap and
-# a late start (GitHub often delays scheduled jobs) leaves no hole in coverage.
+# Polls for 75 minutes and starts its own successor at the 65-minute mark, so
+# consecutive runs overlap and collection keeps going even when GitHub's
+# scheduler is late or skips (it often does). The hourly schedule is only a
+# safety net that restarts the chain if a run ever dies.
 on:
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       duration:
-        description: Seconds to collect for
+        description: Seconds to collect for (under 1200 = one-off test, no successor)
         default: "4500"
 
 permissions:
   contents: write
+  actions: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  DURATION: ${{ inputs.duration || '4500' }}
 
 jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 100
     steps:
+      - name: Skip if a younger run is already collecting
+        id: guard
+        run: |
+          young=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow collect.yml --limit 20 \
+            --json databaseId,status,createdAt \
+            --jq "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID
+                   and (now - (.createdAt | fromdateiso8601)) < 3000)] | length")
+          echo "younger runs in progress: $young"
+          if [ "$young" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
+        if: steps.guard.outputs.skip != 'true'
       - uses: actions/setup-python@v5
+        if: steps.guard.outputs.skip != 'true'
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - if: steps.guard.outputs.skip != 'true'
+        run: pip install -r requirements.txt
+      - name: Keep the other workflows on time
+        if: steps.guard.outputs.skip != 'true' && env.DURATION >= 1200
+        # Same idea as the chain: do not depend on GitHub's scheduler for the
+        # timetable snapshot (it cannot be recovered later) or the daily report.
+        run: |
+          hour=$(date -u +%H)
+          case "$hour" in
+            03|09|15|21) gh workflow run schedule.yml --repo "$GITHUB_REPOSITORY" || true ;;
+            05) gh workflow run report.yml --repo "$GITHUB_REPOSITORY" || true ;;
+          esac
       - name: Poll live feeds
-        run: python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" collect --loop 60 --duration "${{ inputs.duration || '4500' }}"
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          if [ "$DURATION" -ge 1200 ]; then
+            (sleep $((DURATION - 600)) && gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" \
+               && echo "started the next run") &
+          fi
+          python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" collect --loop 60 --duration "$DURATION"
+          wait
       - name: Archive this run
-        if: always()
+        if: always() && steps.guard.outputs.skip != 'true'
         run: |
           scripts/data-branch.sh checkout
           python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" export --archive archive --run "${{ github.run_id }}-${{ github.run_attempt }}"
