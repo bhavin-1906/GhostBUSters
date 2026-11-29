@@ -88,12 +88,17 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
         line_delays[line] += delays
         trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status, delays))
 
-    # A line on which no trip was ever seen moving is not being tracked at all
+    # A line on which no vehicle was ever seen moving (on any trip, checked or
+    # not) is not being tracked at all
     # (e.g. Carris' funiculars and the Santa Justa lift). Calling its whole
     # timetable "ghost" would be wrong, so it is listed separately and left out
     # of every total.
+    moving = {line for (line,) in con.execute(
+        "SELECT DISTINCT s.line FROM sightings g JOIN scheduled s "
+        "ON s.feed=g.feed AND s.trip_id=g.trip_id WHERE g.feed=? AND g.max_disp_m>=?",
+        (feed, MOVED_M))}
     for ln in lines.values():
-        ln["untracked"] = ln["ran"] == 0
+        ln["untracked"] = ln["line"] not in moving
     totals, hours, days = _blank(), defaultdict(_blank), defaultdict(_blank)
     all_delays: list[int] = []
     weekdays = [_blank() for _ in range(7)]  # Monday first, by service date
