@@ -84,82 +84,86 @@ footer code { font-size: .85em; }
 <main>
   <header>
     <h1><span>Autocarros fantasma</span> em Lisboa</h1>
-    <p class="lede">Buses only. Ghost buses are trips the timetable promised that never showed up in the operators' live vehicle feeds. Trips that started but were cut short are counted separately. Each line is also graded on punctuality: how often its buses reach the first, middle and last stop of a trip on time.</p>
+    <p class="lede">Só autocarros. Um autocarro fantasma é uma viagem que o horário prometia e que nunca apareceu nos dados em tempo real do operador. As viagens que começaram mas foram interrompidas contam-se à parte. Cada linha recebe também uma nota de pontualidade: quantas vezes os seus autocarros chegam a horas à primeira paragem, a uma paragem a meio e à última.</p>
     <p class="note" id="window"></p>
   </header>
   <div class="summary" id="summary"></div>
   <section>
     <div class="bar-row">
-      <h2>By day of the week</h2>
-      <div class="controls"><label for="op">Operator <select id="op"></select></label></div>
+      <h2>Por dia da semana</h2>
+      <div class="controls"><label for="op">Operador <select id="op"></select></label></div>
     </div>
     <div class="scroll"><table>
-      <thead><tr><th class="l">Day</th><th class="l">On time</th><th>Grade</th><th>Typical delay</th><th>Ghost rate</th><th>Trips checked</th></tr></thead>
+      <thead><tr><th class="l">Dia</th><th class="l">A horas</th><th>Nota</th><th>Atraso típico</th><th>Taxa de fantasmas</th><th>Viagens verificadas</th></tr></thead>
       <tbody id="dow"></tbody>
     </table></div>
   </section>
   <section>
     <div class="bar-row">
-      <h2>By line</h2>
-      <div class="controls"><label for="min">Min. trips <input id="min" type="number" min="1" value="5"></label></div>
+      <h2>Por linha</h2>
+      <div class="controls"><label for="min">Mín. de viagens <input id="min" type="number" min="1" value="5"></label></div>
     </div>
     <div class="scroll"><table>
       <thead><tr>
-        <th class="l"><button data-k="line">Line</button></th><th class="l">Route</th>
-        <th><button data-k="route_km" title="Length of one trip on this line, averaged over its variants and directions">Route km</button></th><th><button data-k="scheduled">Scheduled</button></th><th><button data-k="km" title="Route length of the checked trips added together">Km scheduled</button></th><th><button data-k="km_lost" title="Route length of the trips that were ghosts, never moved or didn't finish">Km not run</button></th><th><button data-k="ghost">Ghost</button></th><th><button data-k="unfinished">Didn't finish</button></th><th><button data-k="riders_affected" title="Failed trips times the riders this line usually carries per trip">Riders affected</button></th>
-        <th class="l" aria-sort="descending"><button data-k="rate">Ghost rate</button></th><th><button data-k="official" title="Share of trips the operator itself counts as not run, on the same days">Operator says</button></th>
-        <th><button data-k="ontime">On time</button></th><th><button data-k="delay">Typical delay</button></th><th><button data-k="ontime">Grade</button></th>
+        <th class="l"><button data-k="line">Linha</button></th><th class="l">Percurso</th>
+        <th><button data-k="route_km" title="Comprimento de uma viagem nesta linha, em média das suas variantes e sentidos">Km do percurso</button></th><th><button data-k="scheduled">Previstas</button></th><th><button data-k="km" title="Soma do comprimento das viagens verificadas">Km previstos</button></th><th><button data-k="km_lost" title="Comprimento das viagens fantasma, das que nunca saíram e das que não terminaram">Km não realizados</button></th><th><button data-k="ghost">Fantasmas</button></th><th><button data-k="unfinished">Não terminaram</button></th><th><button data-k="riders_affected" title="Viagens falhadas vezes os passageiros que a linha costuma levar por viagem">Passageiros afetados</button></th>
+        <th class="l" aria-sort="descending"><button data-k="rate">Taxa de fantasmas</button></th><th><button data-k="official" title="Percentagem de viagens que o próprio operador conta como não realizadas, nos mesmos dias">Segundo o operador</button></th>
+        <th><button data-k="ontime">A horas</button></th><th><button data-k="delay">Atraso típico</button></th><th><button data-k="ontime">Nota</button></th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
-    <p class="lede">* Provisional grade, based on fewer than 20 stop timings.</p>
+    <p class="lede">* Nota provisória, com menos de 20 medições em paragens.</p>
     <p class="lede" id="untracked" hidden></p>
   </section>
   <section>
     <div class="bar-row">
-      <h2>Ghost and unfinished trips</h2>
-      <div class="controls"><label for="day">Day <select id="day"></select></label></div>
+      <h2>Viagens fantasma e não terminadas</h2>
+      <div class="controls"><label for="day">Dia <select id="day"></select></label></div>
     </div>
     <p class="lede" id="ghost-count"></p>
     <div class="scroll"><table>
-      <thead><tr><th class="l">Scheduled</th><th class="l">Outcome</th><th class="l">Line</th><th class="l">Route</th><th>Direction</th><th class="l">Service alert</th><th class="l">Trip ID</th></tr></thead>
+      <thead><tr><th class="l">Horário</th><th class="l">Resultado</th><th class="l">Linha</th><th class="l">Percurso</th><th>Sentido</th><th class="l">Alerta de serviço</th><th class="l">ID da viagem</th></tr></thead>
       <tbody id="ghosts"></tbody>
     </table></div>
-    <p class="lede">The page lists the latest 7 days. Every such trip in the report period is in <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
+    <p class="lede">A página mostra os últimos 7 dias. Todas estas viagens, para o período completo, estão em <a href="ghost_trips.csv">ghost_trips.csv</a>.</p>
   </section>
   <section>
-    <div class="bar-row"><h2>Service alerts</h2></div>
+    <div class="bar-row"><h2>Alertas de serviço</h2></div>
     <p class="lede" id="alert-count"></p>
     <div class="scroll"><table>
-      <thead><tr><th class="l">Active</th><th class="l">Effect</th><th class="l">Cause</th><th class="l">Lines</th><th class="l">Notice</th></tr></thead>
+      <thead><tr><th class="l">Em vigor</th><th class="l">Efeito</th><th class="l">Causa</th><th class="l">Linhas</th><th class="l">Aviso</th></tr></thead>
       <tbody id="alerts"></tbody>
     </table></div>
   </section>
   <footer>
-    <p><b>Method.</b> A scheduled trip is counted only if the collector was polling for its whole scheduled span. It "ran" if its <code>trip_id</code> appeared in the live feed and the vehicle moved at least 200&nbsp;m; "never moved" if it appeared but stayed put; "ghost" if it never appeared.</p>
-    <p><b>Didn't finish.</b> The bus appeared and moved, but dropped out of the live feed without ever being seen on the final third of the trip's stops. This is the bus that starts its trip and then turns back, is diverted or is taken out of service before reaching the end.</p>
-    <p><b>Punctuality.</b> Each trip that ran is timed at up to three stops: leaving its first stop, reaching a middle stop and reaching its last stop. A timing is on time from 1 minute early to 5 minutes late. A line's grade is its share of on-time timings as a mark out of 20, like a Portuguese school exam: 20 means every timing was on time, 70% on time earns the pass mark of 10, and anything below 10 is a <i>negativa</i>. Carris buses are timed at the middle and last stop only, because its feed does not show when a bus leaves its first stop. Every line with at least one timing gets a grade; with fewer than 20 timings it is provisional, shown outlined with an asterisk, and can still move a lot. Times come from polling once a minute, so each is accurate to about half a minute.</p>
-    <p><b>Untracked lines.</b> Carris trams, funiculars and the Santa Justa lift are left out entirely; this report is about buses. Beyond that, if no trip on a line was ever seen moving, the line has no usable live data. Those lines are listed under the table and left out of every total.</p>
-    <p><b>Limits.</b> A bus with a broken tracker, or one the operator ran under a different trip ID, looks like a ghost here. Treat these as an upper bound on missed service, and compare lines with each other more than you trust any single percentage.</p>
-    <p><b>Kilometres.</b> Each trip's length is measured along its route in the timetable. "Route km" is the length of one trip on the line, averaged over its variants and both directions. "Km scheduled" adds up the checked trips on a line; "km not run" adds up those that were ghosts, never moved or didn't finish. A trip that didn't finish counts in full, although part of it was run.</p>
-    <p><b>Riders affected.</b> For Carris Metropolitana, each line's passenger count is divided by its number of trips on the same days to get typical riders per trip. A failed trip (ghost, didn't finish or never moved) counts for that many riders. It is an estimate of who was let down, not a count of people at stops.</p>
-    <p><b>Service alerts.</b> Carris Metropolitana's published notices of delays, diversions and reduced service are recorded while collecting. A failed trip is marked when such a notice covered its line at its scheduled time.</p>
-    <p><b>Operator says.</b> Carris Metropolitana publishes its own daily count of scheduled trips and trips it considers run, per line. Where it covers the same days, its "not run" share is shown next to ours as an independent check. It arrives a day or two late, and Carris publishes nothing comparable.</p>
-    <p>Method adapted from Chi Hack Night's Ghost Buses project. Carris Metropolitana data: TML – Transportes Metropolitanos de Lisboa, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, processed and summarised here. Carris data: Carris open data.</p>
+    <p><b>Método.</b> Uma viagem prevista só é contada se estivemos a recolher dados durante todo o seu horário. "Realizou-se" se o seu identificador apareceu nos dados em tempo real e o veículo andou pelo menos 200&nbsp;m; "nunca saiu" se apareceu mas ficou parado; é "fantasma" se nunca apareceu.</p>
+    <p><b>Não terminaram.</b> O autocarro apareceu e andou, mas desapareceu dos dados em tempo real sem nunca ser visto no último terço das paragens da viagem. É o autocarro que começa a viagem e depois volta para trás, é desviado ou é retirado de serviço antes de chegar ao fim.</p>
+    <p><b>Pontualidade.</b> Cada viagem realizada é medida em até três paragens: a saída da primeira, a chegada a uma paragem a meio e a chegada à última. Uma medição está a horas se ficar entre 1 minuto adiantada e 5 minutos atrasada. A nota de uma linha é a percentagem de medições a horas, numa escala de 0 a 20 como nos exames: 20 significa que todas as medições estavam a horas, 70% a horas vale a positiva de 10, e abaixo de 10 é negativa. Na Carris só se mede a paragem a meio e a última, porque os seus dados não mostram quando o autocarro sai da primeira paragem. Todas as linhas com pelo menos uma medição têm nota; com menos de 20 medições a nota é provisória, aparece só com contorno e asterisco, e ainda pode mudar bastante. As posições são recolhidas uma vez por minuto, por isso cada medição tem uma precisão de cerca de meio minuto.</p>
+    <p><b>Linhas sem dados.</b> Os elétricos, os ascensores e o Elevador de Santa Justa da Carris ficam de fora; este relatório é sobre autocarros. Além disso, se nunca vimos nenhum veículo de uma linha em andamento, a linha não tem dados em tempo real utilizáveis. Essas linhas aparecem por baixo da tabela e não entram em nenhum total.</p>
+    <p><b>Limites.</b> Um autocarro com o localizador avariado, ou que o operador registou com outro identificador de viagem, aparece aqui como fantasma. Estes números são um limite máximo do serviço não prestado; vale mais comparar linhas entre si do que confiar numa percentagem isolada.</p>
+    <p><b>Quilómetros.</b> O comprimento de cada viagem é medido ao longo do seu percurso no horário. "Km do percurso" é o comprimento de uma viagem na linha, em média das variantes e dos dois sentidos. "Km previstos" soma as viagens verificadas de uma linha; "km não realizados" soma as viagens fantasma, as que nunca saíram e as que não terminaram. Uma viagem que não terminou conta por inteiro, embora parte tenha sido feita.</p>
+    <p><b>Passageiros afetados.</b> Na Carris Metropolitana, o número de passageiros de cada linha é dividido pelo número de viagens nos mesmos dias, o que dá os passageiros típicos por viagem. Cada viagem falhada (fantasma, não terminada ou que nunca saiu) conta por esse número. É uma estimativa de quem ficou sem autocarro, não uma contagem de pessoas nas paragens.</p>
+    <p><b>Alertas de serviço.</b> Os avisos publicados pela Carris Metropolitana sobre atrasos, desvios e serviço reduzido são guardados durante a recolha. Uma viagem falhada fica assinalada quando um desses avisos abrangia a sua linha à hora prevista.</p>
+    <p><b>Segundo o operador.</b> A Carris Metropolitana publica a sua própria contagem diária de viagens previstas e de viagens que considera realizadas, por linha. Quando abrange os mesmos dias, a sua percentagem de viagens "não realizadas" aparece ao lado da nossa, como verificação independente. Chega com um ou dois dias de atraso, e a Carris não publica nada equivalente.</p>
+    <p><b>Atualização.</b> Os dados são recolhidos continuamente e a página é reconstruída de cerca de meia em meia hora. As viagens mais recentes só entram depois de terminado o seu horário.</p>
+    <p>Método adaptado do projeto Ghost Buses do Chi Hack Night. Dados da Carris Metropolitana: TML – Transportes Metropolitanos de Lisboa, licença <a href="https://creativecommons.org/licenses/by/4.0/deed.pt">CC BY 4.0</a>, tratados e resumidos aqui. Dados da Carris: dados abertos da Carris.</p>
   </footer>
 </main>
 <script>
 const DATA = /*__DATA__*/null;
 const $ = s => document.querySelector(s);
-const pct = (a, b) => b ? (100 * a / b).toFixed(1) + "%" : "–";
-const mins = s => { const a = Math.abs(Math.round(s)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")} ${s < 0 ? "early" : "late"}`; };
-// Portuguese bands: 18-20 muito bom, 14-17 bom, 10-13 suficiente, below 10 negativa
-const gradeChip = (g, o) => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 10 ? 2 : 1}${o && o.provisional ? " prov" : ""}" title="${g} valores em 20${o && o.provisional ? `, provisional: only ${o.checkpoints} stop timings so far` : ""}">${g}<small>/20</small>${o && o.provisional ? "*" : ""}</span>`;
-const km = v => Math.round(v).toLocaleString();
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const num = v => Number(v).toLocaleString("pt-PT");
+const pct = (a, b) => b ? (100 * a / b).toLocaleString("pt-PT", {minimumFractionDigits: 1, maximumFractionDigits: 1}) + "%" : "–";
+const mins = s => { const a = Math.abs(Math.round(s)); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, "0")} ${s < 0 ? "adiantado" : "atrasado"}`; };
+// Escala portuguesa: 18-20 muito bom, 14-17 bom, 10-13 suficiente, abaixo de 10 negativa
+const gradeChip = (g, o) => `<span class="grade g${g >= 18 ? 4 : g >= 14 ? 3 : g >= 10 ? 2 : 1}${o && o.provisional ? " prov" : ""}" title="${g} valores em 20${o && o.provisional ? `, provisória: só ${o.checkpoints} medições até agora` : ""}">${g}<small>/20</small>${o && o.provisional ? "*" : ""}</span>`;
+const km = v => num(Math.round(v));
+const DAYS = ["Segunda-feira", "Terça-feira", "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado", "Domingo"];
+const EFFECT = {NO_SERVICE: "Sem serviço", REDUCED_SERVICE: "Serviço reduzido", SIGNIFICANT_DELAYS: "Atrasos significativos", DETOUR: "Desvio", MODIFIED_SERVICE: "Serviço alterado"};
+const CAUSE = {CONSTRUCTION: "Obras", DEMONSTRATION: "Manifestação ou evento", ACCIDENT: "Acidente", STRIKE: "Greve", WEATHER: "Meteorologia", MAINTENANCE: "Manutenção", TECHNICAL_PROBLEM: "Problema técnico", POLICE_ACTIVITY: "Atividade policial", MEDICAL_EMERGENCY: "Emergência médica", HOLIDAY: "Feriado", OTHER_CAUSE: "Outra causa", UNKNOWN_CAUSE: "Causa desconhecida"};
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmt = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
-const dayFmt = new Intl.DateTimeFormat("en-GB", {weekday: "short", day: "numeric", month: "short"});
+const fmt = new Intl.DateTimeFormat("pt-PT", {timeZone: "Europe/Lisbon", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const dayFmt = new Intl.DateTimeFormat("pt-PT", {weekday: "short", day: "numeric", month: "short"});
 const dayLabel = d => dayFmt.format(new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6)));
 const feeds = Object.entries(DATA.feeds);
 
@@ -167,31 +171,31 @@ const spans = feeds.flatMap(([, f]) => f.covered);
 if (spans.length) {
   const a = Math.min(...spans.map(s => s.from)), b = Math.max(...spans.map(s => s.to));
   const hours = feeds.reduce((m, [, f]) => Math.max(m, f.covered.reduce((s, c) => s + c.to - c.from, 0)), 0) / 3600;
-  $("#window").textContent = `Observed ${fmt.format(a * 1000)} to ${fmt.format(b * 1000)} (Lisbon time), ${hours.toFixed(1)} hours of polling. ` +
-    (hours < 24 * 7 ? "This is a short sample: enough to show the method works, not enough to judge any line." : "");
-} else $("#window").textContent = "No polling data yet.";
+  $("#window").textContent = `Dados de ${fmt.format(a * 1000)} a ${fmt.format(b * 1000)} (hora de Lisboa), ${num(Math.round(hours))} horas de recolha. Página atualizada a ${fmt.format(DATA.generated * 1000)}. ` +
+    (hours < 24 * 7 ? "É ainda uma amostra curta: chega para mostrar que o método funciona, não para avaliar uma linha." : "");
+} else $("#window").textContent = "Ainda não há dados recolhidos.";
 
 $("#summary").innerHTML = feeds.map(([, f]) => {
   const t = f.totals, n = t.scheduled || 1;
   return `<div class="op"><div class="label">${esc(f.name)}</div>
-    <div class="big">${pct(t.ghost, t.scheduled)}<small>of scheduled trips never appeared</small></div>
-    <div class="split" role="img" aria-label="${t.ran} ran, ${t.unfinished} didn't finish, ${t.stationary} never moved, ${t.ghost} ghost">
+    <div class="big">${pct(t.ghost, t.scheduled)}<small>das viagens previstas nunca apareceram</small></div>
+    <div class="split" role="img" aria-label="${t.ran} realizadas, ${t.unfinished} não terminaram, ${t.stationary} nunca saíram, ${t.ghost} fantasmas">
       <i class="ran" style="flex:${t.ran / n}"></i>${t.unfinished ? `<i class="unf" style="flex:${t.unfinished / n}"></i>` : ""}${t.stationary ? `<i class="stat" style="flex:${t.stationary / n}"></i>` : ""}${t.ghost ? `<i class="gh" style="flex:${t.ghost / n}"></i>` : ""}</div>
-    <div class="legend"><span style="--k:var(--track)"><b>${t.ran.toLocaleString()}</b> ran</span>
-      <span style="--k:var(--ghost-mid)"><b>${t.unfinished.toLocaleString()}</b> didn't finish</span>
-      <span style="--k:var(--ghost-soft)"><b>${t.stationary.toLocaleString()}</b> never moved</span>
-      <span style="--k:var(--ghost)"><b>${t.ghost.toLocaleString()}</b> ghost</span></div>
-    <div class="legend">${t.scheduled.toLocaleString()} scheduled trips checked${t.km ? `, ${km(t.km)} km of route` : ""}</div>
-    ${t.km ? `<div class="pt"><b>${km(t.km_lost)} km</b> not run
-      <small>${pct(t.km_lost, t.km)} of the ${km(t.km)} km these trips were scheduled to cover</small></div>` : ""}
-    <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> on time ${t.grade ? gradeChip(t.grade, t) : ""}
-      <small>${t.checkpoints.toLocaleString()} stop timings: ${t.early.toLocaleString()} early, ${t.late.toLocaleString()} late${t.median_delay_s == null ? "" : `, typical delay ${mins(t.median_delay_s)}`}</small></div>
-    ${f.riders && f.riders.expected ? `<div class="pt"><b>${f.riders.affected.toLocaleString()}</b> riders affected, estimated
-      <small>${pct(f.riders.affected, f.riders.expected)} of the riders these trips would normally carry</small></div>` : ""}
-    ${f.failed_total && f.alerts_total ? `<div class="pt"><b>${f.failed_with_alert}</b> of ${f.failed_total} failed trips had a service alert
-      <small>${f.alerts_total} disruption alerts were active on this operator in the period</small></div>` : ""}
-    ${f.official ? `<div class="pt"><b>${pct(f.official.total - f.official.passed, f.official.total)}</b> not run, by the operator's own count
-      <small>${(f.official.total - f.official.passed).toLocaleString()} of ${f.official.total.toLocaleString()} trips, ${f.official.from === f.official.to ? dayLabel(f.official.from) : dayLabel(f.official.from) + " to " + dayLabel(f.official.to)}${f.official.other_days ? ". Their figures for our days are not out yet" : ""}</small></div>` : ""}</div>`;
+    <div class="legend"><span style="--k:var(--track)"><b>${num(t.ran)}</b> realizadas</span>
+      <span style="--k:var(--ghost-mid)"><b>${num(t.unfinished)}</b> não terminaram</span>
+      <span style="--k:var(--ghost-soft)"><b>${num(t.stationary)}</b> nunca saíram</span>
+      <span style="--k:var(--ghost)"><b>${num(t.ghost)}</b> fantasmas</span></div>
+    <div class="legend">${num(t.scheduled)} viagens previstas verificadas${t.km ? `, ${km(t.km)} km de percurso` : ""}</div>
+    ${t.km ? `<div class="pt"><b>${km(t.km_lost)} km</b> não realizados
+      <small>${pct(t.km_lost, t.km)} dos ${km(t.km)} km que estas viagens deviam percorrer</small></div>` : ""}
+    <div class="pt"><b>${pct(t.ontime, t.checkpoints)}</b> a horas ${t.grade ? gradeChip(t.grade, t) : ""}
+      <small>${num(t.checkpoints)} medições em paragens: ${num(t.early)} adiantadas, ${num(t.late)} atrasadas${t.median_delay_s == null ? "" : `, atraso típico ${mins(t.median_delay_s)}`}</small></div>
+    ${f.riders && f.riders.expected ? `<div class="pt"><b>${num(f.riders.affected)}</b> passageiros afetados, estimativa
+      <small>${pct(f.riders.affected, f.riders.expected)} dos passageiros que estas viagens costumam levar</small></div>` : ""}
+    ${f.failed_total && f.alerts_total ? `<div class="pt"><b>${f.failed_with_alert}</b> de ${f.failed_total} viagens falhadas tinham alerta de serviço
+      <small>${f.alerts_total} alertas de perturbação estiveram em vigor neste operador no período</small></div>` : ""}
+    ${f.official ? `<div class="pt"><b>${pct(f.official.total - f.official.passed, f.official.total)}</b> não realizadas, segundo o próprio operador
+      <small>${num(f.official.total - f.official.passed)} de ${num(f.official.total)} viagens, ${f.official.from === f.official.to ? dayLabel(f.official.from) : dayLabel(f.official.from) + " a " + dayLabel(f.official.to)}${f.official.other_days ? ". Os números do operador para os nossos dias ainda não saíram" : ""}</small></div>` : ""}</div>`;
 }).join("");
 
 $("#op").innerHTML = feeds.map(([k, f]) => `<option value="${esc(k)}">${esc(f.name)}</option>`).join("");
@@ -207,24 +211,24 @@ function draw() {
     return (typeof x === "string" ? x.localeCompare(y, "pt", {numeric: true}) : x - y) * sort.dir || b.scheduled - a.scheduled;
   });
   const top = Math.max(.1, ...lines.map(l => l.ghost / l.scheduled));
-  $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} of ${l.scheduled} scheduled trips never appeared">
+  $("#rows").innerHTML = lines.map(l => `<tr title="${esc(l.line)}: ${l.ghost} de ${l.scheduled} viagens previstas nunca apareceram">
     <td class="l line">${esc(l.line)}</td><td class="l name">${esc(l.name)}</td>
-    <td title="${l.route_km_range ? `one trip is ${l.route_km_range[0]} to ${l.route_km_range[1]} km depending on variant and direction` : ""}">${l.route_km == null ? "–" : l.route_km.toFixed(1)}</td><td>${l.scheduled}</td><td>${l.km ? km(l.km) : "–"}</td><td>${l.km ? km(l.km_lost) : "–"}</td><td>${l.ghost}</td><td>${l.unfinished}</td><td title="${l.riders_per_trip == null ? "" : "about " + l.riders_per_trip + " riders per trip"}">${l.riders_affected == null ? "–" : l.riders_affected.toLocaleString()}</td>
+    <td title="${l.route_km_range ? `uma viagem tem entre ${num(l.route_km_range[0])} e ${num(l.route_km_range[1])} km, conforme a variante e o sentido` : ""}">${l.route_km == null ? "–" : l.route_km.toLocaleString("pt-PT", {minimumFractionDigits: 1, maximumFractionDigits: 1})}</td><td>${num(l.scheduled)}</td><td>${l.km ? km(l.km) : "–"}</td><td>${l.km ? km(l.km_lost) : "–"}</td><td>${l.ghost}</td><td>${l.unfinished}</td><td title="${l.riders_per_trip == null ? "" : "cerca de " + num(l.riders_per_trip) + " passageiros por viagem"}">${l.riders_affected == null ? "–" : num(l.riders_affected)}</td>
     <td class="rate"><div><span>${pct(l.ghost, l.scheduled)}</span><div class="t"><i style="width:${100 * l.ghost / l.scheduled / top}%"></i></div></div></td>
     <td>${l.official ? pct(l.official.total - l.official.passed, l.official.total) : "–"}</td>
-    <td title="${l.ontime} of ${l.checkpoints} stop timings on time; ${l.early} early, ${l.late} late">${pct(l.ontime, l.checkpoints)}</td>
+    <td title="${l.ontime} de ${l.checkpoints} medições a horas; ${l.early} adiantadas, ${l.late} atrasadas">${pct(l.ontime, l.checkpoints)}</td>
     <td>${l.median_delay_s == null ? "–" : mins(l.median_delay_s)}</td>
-    <td>${l.grade ? gradeChip(l.grade, l) : `<span class="nograde" title="No bus on this line has been timed at a stop yet">–</span>`}</td></tr>`).join("")
-    || `<tr><td colspan="14" class="l empty">No lines with at least ${min} checked trips yet.</td></tr>`;
+    <td>${l.grade ? gradeChip(l.grade, l) : `<span class="nograde" title="Ainda nenhum autocarro desta linha foi medido numa paragem">–</span>`}</td></tr>`).join("")
+    || `<tr><td colspan="14" class="l empty">Ainda não há linhas com pelo menos ${min} viagens verificadas.</td></tr>`;
   $("#dow").innerHTML = feed.weekdays.map(d => `<tr><td class="l day">${DAYS[d.weekday]}</td>` + (d.scheduled
     ? `<td class="rate"><div><span>${pct(d.ontime, d.checkpoints)}</span><div class="t"><i style="width:${d.checkpoints ? 100 * d.ontime / d.checkpoints : 0}%"></i></div></div></td>
        <td>${d.grade ? gradeChip(d.grade, d) : `<span class="nograde">–</span>`}</td><td>${d.median_delay_s == null ? "–" : mins(d.median_delay_s)}</td>
-       <td>${pct(d.ghost, d.scheduled)}</td><td>${d.scheduled.toLocaleString()}</td>`
-    : `<td class="l nograde" colspan="5">No data yet</td>`) + `</tr>`).join("");
+       <td>${pct(d.ghost, d.scheduled)}</td><td>${num(d.scheduled)}</td>`
+    : `<td class="l nograde" colspan="5">Ainda sem dados</td>`) + `</tr>`).join("");
   const un = feed.lines.filter(l => l.untracked);
   const notes = [];
-  if (feed.excluded_lines.length) notes.push(`Left out on purpose (${feed.excluded_reason}): ${feed.excluded_lines.join(", ")}.`);
-  if (un.length) notes.push(`Not counted, because no trip on these lines was ever seen moving in the live feed: ${un.map(l => l.line).join(", ")}.`);
+  if (feed.excluded_lines.length) notes.push(`Excluídas de propósito (${feed.excluded_reason}): ${feed.excluded_lines.join(", ")}.`);
+  if (un.length) notes.push(`Não contadas, porque nunca vimos nenhum veículo destas linhas em andamento: ${un.map(l => l.line).join(", ")}.`);
   $("#untracked").hidden = !notes.length;
   $("#untracked").textContent = notes.join(" ");
   document.querySelectorAll("th").forEach(th => {
@@ -237,7 +241,7 @@ document.querySelectorAll("th button").forEach(b => b.addEventListener("click", 
   sort = {k: b.dataset.k, dir: sort.k === b.dataset.k ? -sort.dir : (b.dataset.k === "line" ? 1 : -1)};
   draw();
 }));
-const hm = new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit"});
+const hm = new Intl.DateTimeFormat("pt-PT", {timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit"});
 function drawDays() {
   const days = [...new Set(DATA.feeds[$("#op").value].ghost_trips.map(g => g[0]))].sort().reverse();
   $("#day").innerHTML = days.map(d => `<option value="${d}">${dayLabel(d)}</option>`).join("") || `<option value="">–</option>`;
@@ -247,22 +251,22 @@ const nice = s => (s || "").toLowerCase().replace(/_/g, " ").replace(/^./, c => 
 function drawAlerts() {
   const feed = DATA.feeds[$("#op").value], list = feed.alerts || [];
   $("#alert-count").textContent = list.length
-    ? `${feed.alerts_total} disruption notices from ${feed.name} were active while we were collecting${feed.alerts_total > list.length ? `; the latest ${list.length} are shown` : ""}. Timetable-change notices are left out.`
-    : `No disruption notices recorded for ${feed.name}. Carris does not publish alerts as data.`;
-  $("#alerts").innerHTML = list.map(a => `<tr><td class="l">${a.start ? dayFmt.format(a.start * 1000) : "–"} to ${a.end ? dayFmt.format(a.end * 1000) : "open"}</td>
-    <td class="l">${esc(nice(a.effect))}</td><td class="l">${esc(nice(a.cause))}</td>
+    ? `${feed.alerts_total} avisos de perturbação da ${feed.name} estiveram em vigor durante a recolha${feed.alerts_total > list.length ? `; mostram-se os ${list.length} mais recentes` : ""}. Os avisos de alteração de horário ficam de fora.`
+    : `Não há avisos de perturbação registados para a ${feed.name}. A Carris não publica alertas em formato de dados.`;
+  $("#alerts").innerHTML = list.map(a => `<tr><td class="l">${a.start ? dayFmt.format(a.start * 1000) : "–"} a ${a.end ? dayFmt.format(a.end * 1000) : "sem fim definido"}</td>
+    <td class="l">${esc(EFFECT[a.effect] || nice(a.effect))}</td><td class="l">${esc(CAUSE[a.cause] || nice(a.cause))}</td>
     <td class="l line">${esc(a.lines.slice(0, 8).join(", "))}${a.lines.length > 8 ? " +" + (a.lines.length - 8) : ""}</td>
-    <td class="l name">${esc(a.header)}</td></tr>`).join("") || `<tr><td colspan="5" class="l empty">Nothing to list.</td></tr>`;
+    <td class="l name">${esc(a.header)}</td></tr>`).join("") || `<tr><td colspan="5" class="l empty">Nada a mostrar.</td></tr>`;
 }
 function drawGhosts() {
   const feed = DATA.feeds[$("#op").value], names = Object.fromEntries(feed.lines.map(l => [l.line, l.name]));
   const rows = feed.ghost_trips.filter(g => g[0] === $("#day").value);
   $("#ghost-count").textContent = rows.length
-    ? `On this day ${rows.filter(g => g[6] === "ghost").length} scheduled trips on ${feed.name} never appeared in the live feed and ${rows.filter(g => g[6] !== "ghost").length} started but didn't finish.`
-    : `No ghost or unfinished trips recorded for ${feed.name} yet.`;
+    ? `Neste dia, ${rows.filter(g => g[6] === "ghost").length} viagens previstas da ${feed.name} nunca apareceram nos dados em tempo real e ${rows.filter(g => g[6] !== "ghost").length} começaram mas não terminaram.`
+    : `Ainda não há viagens fantasma ou não terminadas registadas para a ${feed.name}.`;
   $("#ghosts").innerHTML = rows.map(g => `<tr><td class="l">${hm.format(g[1] * 1000)}–${hm.format(g[2] * 1000)}</td>
-    <td class="l">${g[6] === "ghost" ? "Ghost" : "Didn't finish"}</td><td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td><td class="l name">${g[7] ? esc(g[7]) : "–"}</td>
-    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="7" class="l empty">Nothing to list.</td></tr>`;
+    <td class="l">${g[6] === "ghost" ? "Fantasma" : "Não terminou"}</td><td class="l line">${esc(g[3])}</td><td class="l name">${esc(names[g[3]] || "")}</td><td>${esc(g[4] ?? "")}</td><td class="l name">${g[7] ? esc(g[7]) : "–"}</td>
+    <td class="l tid">${esc(g[5])}</td></tr>`).join("") || `<tr><td colspan="7" class="l empty">Nada a mostrar.</td></tr>`;
 }
 $("#day").addEventListener("change", drawGhosts);
 $("#op").addEventListener("change", drawDays);
@@ -271,4 +275,10 @@ drawDays();
 drawAlerts();
 $("#op").addEventListener("change", draw); $("#min").addEventListener("input", draw);
 draw();
+
+// When a newer report has been published, reload to show it (checked every 5 minutes).
+setInterval(() => {
+  fetch("report.json", {cache: "no-store"}).then(r => r.ok ? r.json() : null)
+    .then(d => { if (d && d.generated > DATA.generated) location.reload(); }).catch(() => {});
+}, 300000);
 </script>

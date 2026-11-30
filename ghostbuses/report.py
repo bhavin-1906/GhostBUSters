@@ -282,7 +282,7 @@ def run(con: sqlite3.Connection, feeds: list[str], start: str | None, end: str |
     (out / "report.json").write_text(payload, encoding="utf-8")
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")
     (out / "index.html").write_text(
-        "<!doctype html>\n<html lang=\"en\">\n" + template.replace("/*__DATA__*/null", payload.replace("</", "<\\/")), encoding="utf-8"
+        "<!doctype html>\n<html lang=\"pt-PT\">\n" + template.replace("/*__DATA__*/null", payload.replace("</", "<\\/")), encoding="utf-8"
     )
     for f, d in data["feeds"].items():
         t = d["totals"]

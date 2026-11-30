@@ -1,6 +1,7 @@
 name: Publish report
 
 # Rebuilds the last 90 days from the archive and publishes the page to GitHub Pages.
+# Started by every collect run once its data is saved; the daily schedule is a fallback.
 on:
   schedule:
     - cron: "41 5 * * *"

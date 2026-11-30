@@ -1,17 +1,19 @@
 name: Collect vehicle positions
 
-# Polls for 75 minutes and starts its own successor at the 65-minute mark, so
+# Polls for 30 minutes and starts its own successor at the 25-minute mark, so
 # consecutive runs overlap and collection keeps going even when GitHub's
-# scheduler is late or skips (it often does). The hourly schedule is only a
-# safety net that restarts the chain if a run ever dies.
+# scheduler is late or skips (it often does). Each run saves its data and then
+# rebuilds the public page, so the page is never much more than half an hour
+# behind. The hourly schedule is only a safety net that restarts the chain if
+# a run ever dies.
 on:
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       duration:
-        description: Seconds to collect for (under 1200 = one-off test, no successor)
-        default: "4500"
+        description: Seconds to collect for (under 900 = one-off test, no successor)
+        default: "1800"
 
 permissions:
   contents: write
@@ -19,12 +21,12 @@ permissions:
 
 env:
   GH_TOKEN: ${{ github.token }}
-  DURATION: ${{ inputs.duration || '4500' }}
+  DURATION: ${{ inputs.duration || '1800' }}
 
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 60
     steps:
       - name: Skip if a younger run is already collecting
         id: guard
@@ -32,7 +34,7 @@ jobs:
           young=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow collect.yml --limit 20 \
             --json databaseId,status,createdAt \
             --jq "[.[] | select(.status != \"completed\" and .databaseId != $GITHUB_RUN_ID
-                   and (now - (.createdAt | fromdateiso8601)) < 3000)] | length")
+                   and (now - (.createdAt | fromdateiso8601)) < ($DURATION - 600))] | length")
           echo "younger runs in progress: $young"
           if [ "$young" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
@@ -44,21 +46,22 @@ jobs:
           cache: pip
       - if: steps.guard.outputs.skip != 'true'
         run: pip install -r requirements.txt
-      - name: Keep the other workflows on time
-        if: steps.guard.outputs.skip != 'true' && env.DURATION >= 1200
+      - name: Keep the timetable snapshot on time
+        if: steps.guard.outputs.skip != 'true' && env.DURATION >= 900
         # Same idea as the chain: do not depend on GitHub's scheduler for the
-        # timetable snapshot (it cannot be recovered later) or the daily report.
+        # timetable snapshot, which cannot be recovered later. Runs start about
+        # every 25 minutes, so exactly one starts in the first 25 minutes of an hour.
         run: |
-          hour=$(date -u +%H)
-          case "$hour" in
-            03|09|15|21) gh workflow run schedule.yml --repo "$GITHUB_REPOSITORY" || true ;;
-            05) gh workflow run report.yml --repo "$GITHUB_REPOSITORY" || true ;;
-          esac
+          if [ "$(date -u +%M)" -lt 25 ]; then
+            case "$(date -u +%H)" in
+              03|09|15|21) gh workflow run schedule.yml --repo "$GITHUB_REPOSITORY" || true ;;
+            esac
+          fi
       - name: Poll live feeds
         if: steps.guard.outputs.skip != 'true'
         run: |
-          if [ "$DURATION" -ge 1200 ]; then
-            (sleep $((DURATION - 600)) && gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" \
+          if [ "$DURATION" -ge 900 ]; then
+            (sleep $((DURATION - 300)) && gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" \
                && echo "started the next run") &
           fi
           python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" collect --loop 60 --duration "$DURATION"
@@ -69,3 +72,6 @@ jobs:
           scripts/data-branch.sh checkout
           python -m ghostbuses --db "$RUNNER_TEMP/run.sqlite" export --archive archive --run "${{ github.run_id }}-${{ github.run_attempt }}"
           scripts/data-branch.sh push "collect run ${{ github.run_id }}"
+      - name: Rebuild the public page
+        if: steps.guard.outputs.skip != 'true' && env.DURATION >= 900
+        run: gh workflow run report.yml --repo "$GITHUB_REPOSITORY" || true

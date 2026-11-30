@@ -146,7 +146,7 @@ FEEDS: dict[str, Feed] = {
             # Carris labels every route as a bus in its timetable; its trams (12E, 15E,
             # 18E, 24E, 25E, 28E) and funiculars and lift (51E-55E) all end in "E".
             exclude_lines=r"E$",
-            exclude_reason="trams, funiculars and the Santa Justa lift",
+            exclude_reason="elétricos, ascensores e Elevador de Santa Justa",
         ),
     ]
 }
