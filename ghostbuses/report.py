@@ -72,6 +72,7 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
     lines: dict[str, dict] = {}
     trips: list[tuple] = []
     line_delays: dict[str, list[int]] = defaultdict(list)
+    line_durations: dict[str, list[int]] = defaultdict(list)  # observed first stop -> last stop
     not_evaluable = 0
     q = "SELECT service_date, trip_id, line, line_name, start_ts, end_ts, mid_ts, direction, km FROM scheduled WHERE feed=?"
     args: list = [feed]
@@ -116,6 +117,11 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
                 obs = next((r[i] for r in runs if r[i]), None)
                 if obs and due and punctuality.classify(obs - due):
                     delays.append(obs - due)
+        if status == "ran":
+            dep = next((r[3] for r in runs if r[3]), None)
+            arr = next((r[5] for r in runs if r[5]), None)
+            if dep and arr and 0 < arr - dep < 4 * 3600:
+                line_durations[line].append(arr - dep)
         line_delays[line] += delays
         trips.append((line, datetime.fromtimestamp(s, TZ).hour, date, status, delays, km, lost))
 
@@ -197,6 +203,20 @@ def analyse(con: sqlite3.Connection, feed: str, start: str | None, end: str | No
             "GROUP BY service_date ORDER BY service_date DESC LIMIT 1", (feed,)).fetchone()
         if row:
             official = {"total": row[1], "passed": row[2], "from": row[0], "to": row[0], "other_days": True}
+
+    # How long one end-to-end trip takes: by the timetable (average, shortest and
+    # longest over every scheduled trip) and as observed, where a bus was timed
+    # both leaving its first stop and reaching its last.
+    for line, avg, lo_s, hi_s in con.execute(
+        "SELECT line, avg(end_ts - start_ts), min(end_ts - start_ts), max(end_ts - start_ts) "
+        "FROM scheduled WHERE feed=? GROUP BY line", (feed,)):
+        if line in lines:
+            lines[line]["trip_min"] = round(avg / 60)
+            lines[line]["trip_min_range"] = [round(lo_s / 60), round(hi_s / 60)]
+    for line, ds in line_durations.items():
+        ds.sort()
+        lines[line]["trip_min_observed"] = round(ds[len(ds) // 2] / 60)
+        lines[line]["trip_observed_n"] = len(ds)
 
     # Length of one trip on each line. Lines have variants and two directions, so
     # give the average over every scheduled trip plus the shortest and longest.

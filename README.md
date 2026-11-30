@@ -76,6 +76,9 @@ then `python -m ghostbuses --db all.sqlite build --archive <that dir>` and
   live feed without ever being seen at a stop in the final third of the trip
   (turned back, diverted, taken out of service).
 - **Ghost**: the ID never appeared.
+- **Trip duration**: per line, the end-to-end time by the timetable (average,
+  shortest, longest) and the median observed time from leaving the first stop
+  to reaching the last (Carris Metropolitana only).
 - **Kilometres**: each trip's route length is measured along its shape in the
   timetable. The report totals scheduled km and km not run (ghost, never
   moved, didn't finish) per line and per operator.
