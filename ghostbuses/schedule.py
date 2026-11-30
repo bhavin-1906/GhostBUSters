@@ -103,15 +103,41 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
             shape_km[sid] = round(total, 2)
         del points
 
+    # Some timetables (Carris) write the trips that run after midnight as 00:xx
+    # instead of 24:xx. Find them per line: the trips before the longest pause in
+    # a line's day are the tail of its service and really run 24 hours later. A
+    # line that only runs before dawn is a night line and wraps entirely.
+    wraps: set[str] = set()
+    if feed.after_midnight_as_early:
+        DAWN = 6 * 3600
+        for date in dates:
+            by_line: dict[str, list[tuple[int, str]]] = {}
+            for tid, t in trips.items():
+                if t["service_id"] in services[date] and tid in stops:
+                    by_line.setdefault(t["route_id"], []).append((stops[tid][0][3], tid))
+            for starts in by_line.values():
+                starts.sort()
+                if starts[-1][0] < DAWN + 1800:
+                    wraps.update(tid for _, tid in starts)
+                    continue
+                if len(starts) < 2:
+                    continue
+                gap, cut = max((b[0] - a[0], i) for i, (a, b) in enumerate(zip(starts, starts[1:])))
+                if starts[cut][0] < DAWN and gap > 3600:
+                    wraps.update(tid for _, tid in starts[:cut + 1])
+
     counts = {}
     with con:
         for date in dates:
             day0 = service_day_start(date)
+            next_day0 = service_day_start(
+                (datetime.strptime(date, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d"))
             rows = []
             for tid, t in trips.items():
                 if t["service_id"] not in services[date] or tid not in stops:
                     continue
                 seq = stops[tid]
+                base = day0 if tid not in wraps else next_day0
                 first, last = seq[0], seq[-1]
                 # Middle checkpoint: the stop nearest the middle that the trip serves
                 # only once, so a sighting there cannot be confused with another pass.
@@ -127,8 +153,8 @@ def snapshot(con: sqlite3.Connection, feed: Feed, dates: list[str]) -> dict[str,
                 rows.append((
                     feed.key, date, tid, t["route_id"],
                     route.get("route_short_name") or t["route_id"], route.get("route_long_name", ""),
-                    t.get("direction_id", ""), day0 + first[3], day0 + last[2], version,
-                    aka(first[1]), aka(mid[1]), day0 + mid[2], aka(last[1]),
+                    t.get("direction_id", ""), base + first[3], base + last[2], version,
+                    aka(first[1]), aka(mid[1]), base + mid[2], aka(last[1]),
                     " ".join(dict.fromkeys(aka(s) for s in tail)), shape_km.get(t.get("shape_id")),
                 ))
             con.execute("DELETE FROM scheduled WHERE feed=? AND service_date=?", (feed.key, date))

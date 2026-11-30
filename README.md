@@ -128,6 +128,15 @@ Carris Metropolitana / TML data is published under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); credit TML when
 reusing anything derived from it. The report page carries the credit.
 
+## Carris trips after midnight
+
+Carris writes the trips that run after midnight as 00:xx on the same service
+day, where the standard is 24:xx. Left alone, every night bus looked like a
+ghost at the start of the day. The snapshot finds, per line, the trips before
+the longest pause in its day (or every trip of a line that only runs before
+dawn) and moves them 24 hours later. Checked against one night of sightings:
+109 of 110 moved trips between 00:30 and 04:00 were seen at their new time.
+
 ## Limits
 
 - A bus with a dead tracker, or one run under a different trip ID, looks like a
